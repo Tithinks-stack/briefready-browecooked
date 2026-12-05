@@ -146,8 +146,9 @@ function getGreeting(): string {
 }
 
 export default function ClientDashboardPage() {
-  const { profile, projects, freelancers, notifications } = useClientStore();
-  const userKey = (profile.email || profile.id || "client").toLowerCase();
+  const { authSession, profile, projects, freelancers, notifications } = useClientStore();
+  const displayName = authSession?.displayName || profile.name || "User";
+  const userKey = (authSession?.userId || profile.id || profile.email || "client").toLowerCase();
   const layoutStorageKey = `briefready_client_layout_${userKey}`;
   const notesStorageKey = `briefready_client_notes_${userKey}`;
 
@@ -442,16 +443,16 @@ export default function ClientDashboardPage() {
               }}
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-bold text-[#080D1A] shadow-md"
             >
-              {getInitials(profile.name)}
+              {getInitials(displayName)}
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg sm:text-xl font-bold text-[var(--br-text)]">
-                  {getGreeting()}, {profile.name.split(" ")[0]}
+                  {getGreeting()}, {displayName.split(" ")[0]}
                 </h2>
                 <Badge variant="violet" className="text-[10px]">
                   <Sparkles className="h-3 w-3" />
-                  Prototype Demo
+                  {authSession?.isDemo ? "Judging Demo" : "Verified Account"}
                 </Badge>
               </div>
               <p className="text-xs text-[var(--br-muted)] flex items-center gap-1.5 mt-0.5">

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -28,6 +28,14 @@ export default function MessagesPage() {
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const [pendingAttachment, setPendingAttachment] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (conversations.length === 0) {
+      setSelectedId("");
+    } else if (!conversations.some((c) => c.id === selectedId)) {
+      setSelectedId(conversations[0].id);
+    }
+  }, [conversations, selectedId]);
 
   const filteredConversations = conversations.filter((c) => {
     const q = search.trim().toLowerCase();
@@ -89,7 +97,14 @@ export default function MessagesPage() {
           </div>
 
           <div className="flex-1 space-y-2 overflow-y-auto">
-            {filteredConversations.map((conv) => {
+            {filteredConversations.length === 0 ? (
+              <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4 text-center text-xs text-[#929DB3]">
+                {conversations.length === 0
+                  ? "No authorized conversations yet for this account."
+                  : "No conversations match your search."}
+              </div>
+            ) : (
+              filteredConversations.map((conv) => {
               const isSelected = conv.id === activeConversation?.id;
               const lastMsg = conv.messages[conv.messages.length - 1];
               return (
@@ -144,7 +159,8 @@ export default function MessagesPage() {
                   )}
                 </button>
               );
-            })}
+            })
+            )}
           </div>
         </Card>
 

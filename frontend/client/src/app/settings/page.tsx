@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -43,7 +43,7 @@ type ProfileFormValues = z.infer<typeof profileSchema>;
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { profile, updateProfile, logoutClient, resetDemoWorkspace } =
+  const { authSession, supabaseConfigured, profile, updateProfile, logoutClient, resetDemoWorkspace } =
     useClientStore();
   const { notify } = useMidnightToast();
 
@@ -55,6 +55,7 @@ export default function SettingsPage() {
   const {
     register,
     handleSubmit,
+    reset,
     formState: { errors },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
@@ -70,11 +71,27 @@ export default function SettingsPage() {
     },
   });
 
+  useEffect(() => {
+    reset({
+      name: profile.name,
+      email: profile.email,
+      role: profile.role,
+      company: profile.company,
+      industry: profile.industry,
+      timezone: profile.timezone,
+      preferredCadence: profile.preferredCadence,
+      bio: profile.bio,
+    });
+  }, [profile, reset]);
+
   const onSaveProfile = (values: ProfileFormValues) => {
     updateProfile(values);
     notify({
       title: "Client profile saved",
-      description: "Account details updated in local prototype storage.",
+      description:
+        supabaseConfigured && !authSession?.isDemo
+          ? "Account details saved to your Supabase profile."
+          : "Account details updated in demo workspace.",
       variant: "success",
     });
   };
