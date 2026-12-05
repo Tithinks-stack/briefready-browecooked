@@ -15,6 +15,7 @@ dist/
 build/
 
 # Environment files
+# Environment variables
 .env
 .env.*
 !.env.example
@@ -22,3 +23,6 @@ build/
 # Logs
 *.log
 
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
