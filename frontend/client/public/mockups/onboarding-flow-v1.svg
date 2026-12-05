@@ -1,0 +1,37 @@
+<svg width="1200" height="760" viewBox="0 0 1200 760" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1200" height="760" fill="#080D1A"/>
+  <!-- Centered Onboarding Flow Mockup -->
+  <rect x="160" y="56" width="880" height="648" rx="22" fill="#0F172A" stroke="#24324D"/>
+  <!-- Stepper Header -->
+  <text x="210" y="110" fill="#8B9CFF" font-family="system-ui, sans-serif" font-size="12" font-weight="700">STEP 2 OF 4 — WORKSPACE PERMISSIONS</text>
+  <text x="210" y="146" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="24" font-weight="700">Configure clinical compliance roles</text>
+  <text x="210" y="174" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="14">Assign default HIPAA audit permissions before inviting care coordinators.</text>
+  <!-- Progress Bar -->
+  <rect x="210" y="202" width="780" height="8" rx="4" fill="#1E293B"/>
+  <rect x="210" y="202" width="390" height="8" rx="4" fill="#8B9CFF"/>
+  <!-- Cards -->
+  <rect x="210" y="242" width="376" height="164" rx="14" fill="#16213A" stroke="#8B9CFF" stroke-width="1.5"/>
+  <text x="236" y="280" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="16" font-weight="600">Clinical Lead (Recommended)</text>
+  <text x="236" y="308" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="13">Full patient intake view, e-signoff</text>
+  <text x="236" y="328" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="13">authority, and immutable audit export.</text>
+  <rect x="236" y="358" width="124" height="26" rx="13" fill="#1E293B"/>
+  <text x="256" y="375" fill="#34D399" font-family="system-ui, sans-serif" font-size="11" font-weight="600">Selected Default</text>
+
+  <rect x="614" y="242" width="376" height="164" rx="14" fill="#111B30" stroke="#24324D"/>
+  <text x="640" y="280" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="16" font-weight="600">Billing &amp; Intake Ops</text>
+  <text x="640" y="308" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="13">Masked PHI fields, scheduling queue,</text>
+  <text x="640" y="328" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="13">and insurance eligibility check only.</text>
+
+  <!-- SSO Toggle Box -->
+  <rect x="210" y="432" width="780" height="116" rx="14" fill="#111B30" stroke="#24324D"/>
+  <text x="236" y="472" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="15" font-weight="600">Enforce Okta SAML SSO for external reviewers</text>
+  <text x="236" y="500" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="13">Requires hardware MFA token on first session login.</text>
+  <rect x="910" y="468" width="52" height="28" rx="14" fill="#8B9CFF"/>
+  <circle cx="948" cy="482" r="10" fill="#080D1A"/>
+
+  <!-- Footer CTA -->
+  <rect x="210" y="592" width="130" height="44" rx="10" fill="#1E293B"/>
+  <text x="256" y="619" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="13" font-weight="600">Back</text>
+  <rect x="810" y="592" width="180" height="44" rx="10" fill="#8B9CFF"/>
+  <text x="850" y="619" fill="#080D1A" font-family="system-ui, sans-serif" font-size="13" font-weight="700">Continue Setup</text>
+</svg>
