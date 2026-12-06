@@ -30,8 +30,12 @@ export function FreelancerTopbar({
   const router = useRouter();
   const { authSession, freelancerProfile, signOutSession } = useUnifiedWorkspace();
 
-  const displayName = authSession?.displayName || freelancerProfile.fullName;
-  const displayEmail = authSession?.email || freelancerProfile.contactEmail;
+  const displayName =
+    freelancerProfile.fullName?.trim() ||
+    authSession?.displayName?.trim() ||
+    authSession?.email?.split("@")[0] ||
+    "Freelancer";
+  const displayEmail = freelancerProfile.contactEmail?.trim() || authSession?.email || "";
 
   return (
     <header
@@ -79,8 +83,8 @@ export function FreelancerTopbar({
               >
                 {getInitials(displayName)}
               </span>
-              <span className="hidden md:inline text-xs font-medium">
-                {displayName.split(" ")[0]}
+              <span className="hidden md:inline max-w-[140px] truncate text-xs font-medium">
+                {displayName}
               </span>
             </Button>
           </DropdownMenuTrigger>

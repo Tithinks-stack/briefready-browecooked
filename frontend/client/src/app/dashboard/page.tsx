@@ -5,13 +5,13 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   ArrowUpRight,
+  Bell,
   CalendarDays,
   CheckCircle2,
   CircleHelp,
   Eye,
   FolderKanban,
   Plus,
-  Sparkles,
 } from "lucide-react";
 import { ClientAppShell } from "@/components/layout/ClientAppShell";
 import { ProgressRing } from "@/components/dashboard/ProgressRing";
@@ -27,10 +27,7 @@ import {
 } from "@/components/dashboard/AnalyticsCharts";
 import { ProjectStageTimeline } from "@/components/dashboard/ProjectStageTimeline";
 import { RecommendedSpecialistsCarousel } from "@/components/dashboard/RecommendedSpecialistsCarousel";
-import {
-  StickyNoteItem,
-  StickyNotesBoard,
-} from "@/components/dashboard/StickyNotesBoard";
+import { StickyNotesBoard } from "@/components/dashboard/StickyNotesBoard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -41,7 +38,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useClientStore } from "@/hooks/useClientStore";
-import { formatRelativeDate, getInitials } from "@/lib/utils";
+import { formatRelativeDate, getGreeting, getInitials } from "@/lib/utils";
 
 const DEFAULT_CLIENT_WIDGETS: WidgetLayoutConfig[] = [
   {
@@ -61,99 +58,63 @@ const DEFAULT_CLIENT_WIDGETS: WidgetLayoutConfig[] = [
   {
     id: "analytics-donut",
     title: "Status Distribution",
-    subtitle: "Portfolio breakdown (demo data)",
+    subtitle: "Live portfolio breakdown",
     visible: true,
     span: 1,
   },
   {
     id: "analytics-bars",
     title: "Milestones: Completed vs Pending",
-    subtitle: "Across active engagements (demo data)",
+    subtitle: "Across active engagements",
     visible: true,
     span: 1,
   },
   {
     id: "analytics-trend",
     title: "Delivery Momentum",
-    subtitle: "Weekly completion trajectory (demo data)",
+    subtitle: "Milestone completion across your projects",
     visible: true,
     span: 1,
   },
   {
     id: "upcoming",
-    title: "Upcoming Activity Timeline",
-    subtitle: "Clarifications, reviews & proposals",
+    title: "Recent Activity & Notifications",
+    subtitle: "Clarifications, reviews & updates",
     visible: true,
     span: 1,
   },
   {
     id: "notes",
     title: "My Project Notes",
-    subtitle: "Drag, pin, or color-code reminders",
+    subtitle: "Saved dynamically to your workspace",
     visible: true,
     span: 1,
   },
   {
     id: "specialists",
-    title: "Recommended Specialists",
-    subtitle: "Curated shortlist preview",
+    title: "Approved Specialists",
+    subtitle: "Verified specialists ready for matching",
     visible: true,
     span: 1,
   },
 ];
 
-const INITIAL_CLIENT_NOTES: StickyNoteItem[] = [
-  {
-    id: "cn-1",
-    text: "Ask for homepage revisions.",
-    color: "amber",
-    style: "pastel",
-    pinned: true,
-    rotation: -1.4,
-  },
-  {
-    id: "cn-2",
-    text: "Review the second milestone.",
-    color: "lavender",
-    style: "glass",
-    pinned: false,
-    reminderDate: "2026-12-06",
-    rotation: 1.1,
-  },
-  {
-    id: "cn-3",
-    text: "Confirm the launch content.",
-    color: "mint",
-    style: "pastel",
-    pinned: false,
-    rotation: -0.7,
-  },
-  {
-    id: "cn-4",
-    text: "Check the designer's update.",
-    color: "rose",
-    style: "paper",
-    pinned: false,
-    rotation: 1.2,
-  },
-];
-
-function getGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
-
 export default function ClientDashboardPage() {
-  const { profile, projects, freelancers, notifications } = useClientStore();
-  const userKey = (profile.email || profile.id || "client").toLowerCase();
-  const layoutStorageKey = `briefready_client_layout_${userKey}`;
-  const notesStorageKey = `briefready_client_notes_${userKey}`;
+  const { authSession, profile, projects, freelancers, notifications } =
+    useClientStore();
+  const userKey = (authSession?.userId || profile.email || profile.id || "client").toLowerCase();
+  const layoutStorageKey = `briefready_client_layout_v2_${userKey}`;
+  const notesStorageKey = `briefready_client_notes_v2_${userKey}`;
 
   const [widgets, setWidgets] = useState<WidgetLayoutConfig[]>(DEFAULT_CLIENT_WIDGETS);
   const [loadedLayoutKey, setLoadedLayoutKey] = useState("");
   const [timelineProjectId, setTimelineProjectId] = useState(projects[0]?.id || "");
+
+  const displayName =
+    profile.name?.trim() ||
+    authSession?.displayName?.trim() ||
+    authSession?.email?.split("@")[0] ||
+    "User";
 
   useEffect(() => {
     try {
@@ -189,16 +150,37 @@ export default function ClientDashboardPage() {
     (acc, p) => acc + p.milestones.filter((m) => m.status === "Approved").length,
     0
   );
-  const overallPct = totalMilestones
-    ? Math.round((approvedMilestones / totalMilestones) * 100)
-    : 65;
+  const overallPct =
+    totalMilestones > 0 ? Math.round((approvedMilestones / totalMilestones) * 100) : 0;
 
   const donutData = [
-    { name: "In Progress", value: projects.filter((p) => p.status === "in_progress").length || 1, color: "var(--br-chart-1)" },
-    { name: "Awaiting Approval", value: awaitingApproval.length || 1, color: "var(--br-chart-4)" },
-    { name: "Matching / Brief", value: projects.filter((p) => p.status === "matching" || p.status === "brief_analysis").length || 1, color: "var(--br-chart-2)" },
-    { name: "Completed", value: completedProjects.length || 1, color: "var(--br-chart-3)" },
+    {
+      name: "In Progress",
+      value: projects.filter((p) => p.status === "in_progress").length,
+      color: "var(--br-chart-1)",
+    },
+    {
+      name: "Awaiting Approval",
+      value: awaitingApproval.length,
+      color: "var(--br-chart-4)",
+    },
+    {
+      name: "Matching / Brief",
+      value: projects.filter(
+        (p) =>
+          p.status === "matching" ||
+          p.status === "brief_analysis" ||
+          p.status === "clarification_needed"
+      ).length,
+      color: "var(--br-chart-2)",
+    },
+    {
+      name: "Completed",
+      value: completedProjects.length,
+      color: "var(--br-chart-3)",
+    },
   ];
+  const hasDonutValues = donutData.some((d) => d.value > 0);
 
   const milestoneBarData = projects
     .filter((p) => p.milestones.length > 0)
@@ -208,13 +190,17 @@ export default function ClientDashboardPage() {
       pending: p.milestones.filter((m) => m.status !== "Approved").length,
     }));
 
-  const trendData = [
-    { week: "W1", progress: 22 },
-    { week: "W2", progress: 38 },
-    { week: "W3", progress: 51 },
-    { week: "W4", progress: 64 },
-    { week: "W5", progress: overallPct },
-  ];
+  const trendData =
+    projects.length > 0
+      ? projects.slice(0, 6).map((p, idx) => {
+          const total = p.milestones.length;
+          const approved = p.milestones.filter((m) => m.status === "Approved").length;
+          return {
+            week: p.title.split(" ")[0] || `P${idx + 1}`,
+            progress: total > 0 ? Math.round((approved / total) * 100) : 0,
+          };
+        })
+      : [];
 
   const timelineProject =
     projects.find((p) => p.id === timelineProjectId) || projects[0];
@@ -244,6 +230,15 @@ export default function ClientDashboardPage() {
       return copy;
     });
   };
+
+  const renderEmptyChart = (label: string) => (
+    <div className="flex h-44 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--br-border)] bg-[var(--br-surface)] px-4 text-center">
+      <p className="text-xs font-medium text-[var(--br-text)]">{label}</p>
+      <p className="mt-1 text-[11px] text-[var(--br-muted)]">
+        Create your first project brief to populate live metrics.
+      </p>
+    </div>
+  );
 
   const renderWidgetBody = (id: string) => {
     switch (id) {
@@ -351,19 +346,52 @@ export default function ClientDashboardPage() {
             </div>
             <ProjectStageTimeline project={timelineProject} />
           </div>
-        ) : null;
+        ) : (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-dashed border-[var(--br-border)] bg-[var(--br-surface)] p-5">
+            <div>
+              <p className="text-sm font-semibold text-[var(--br-text)]">
+                No projects yet
+              </p>
+              <p className="mt-1 text-xs text-[var(--br-muted)]">
+                Start a guided brief to track requirements, clarifications, matching, and visual milestone reviews.
+              </p>
+            </div>
+            <Button asChild size="sm" className="shrink-0">
+              <Link href="/projects/new">
+                <Plus className="h-4 w-4" />
+                <span>Create First Project</span>
+              </Link>
+            </Button>
+          </div>
+        );
 
       case "analytics-donut":
-        return <StatusDonutChart data={donutData} />;
+        return hasDonutValues
+          ? <StatusDonutChart data={donutData} />
+          : renderEmptyChart("No project status data yet");
 
       case "analytics-bars":
-        return <MilestoneBarChart data={milestoneBarData} />;
+        return milestoneBarData.length > 0
+          ? <MilestoneBarChart data={milestoneBarData} />
+          : renderEmptyChart("No milestones created yet");
 
       case "analytics-trend":
-        return <ProgressTrendLineChart data={trendData} />;
+        return trendData.length > 0
+          ? <ProgressTrendLineChart data={trendData} />
+          : renderEmptyChart("No delivery progress recorded yet");
 
       case "upcoming":
-        return (
+        return notifications.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--br-border)] bg-[var(--br-surface)] px-4 py-8 text-center">
+            <Bell className="h-5 w-5 text-[var(--br-muted)] mb-2" />
+            <p className="text-xs font-medium text-[var(--br-text)]">
+              No notifications yet
+            </p>
+            <p className="mt-1 text-[11px] text-[var(--br-muted)]">
+              Updates will appear here when briefs, milestones, or reviews change.
+            </p>
+          </div>
+        ) : (
           <div className="space-y-2.5">
             {notifications.slice(0, 4).map((item) => (
               <Link
@@ -404,7 +432,7 @@ export default function ClientDashboardPage() {
         return (
           <StickyNotesBoard
             storageKey={notesStorageKey}
-            initialNotes={INITIAL_CLIENT_NOTES}
+            userId={authSession?.userId}
           />
         );
 
@@ -421,12 +449,12 @@ export default function ClientDashboardPage() {
   return (
     <ClientAppShell>
       <motion.div
-        initial={{ opacity: 0, y: 8 }}
+        initial={{ opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.25 }}
+        transition={{ duration: 0.14 }}
         className="space-y-5"
       >
-        {/* Compact Visual Welcome Header */}
+        {/* Dynamic Profile Welcome Header */}
         <div
           style={{
             borderColor: "var(--br-border)",
@@ -442,23 +470,32 @@ export default function ClientDashboardPage() {
               }}
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-bold text-[#080D1A] shadow-md"
             >
-              {getInitials(profile.name)}
+              {getInitials(displayName)}
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg sm:text-xl font-bold text-[var(--br-text)]">
-                  {getGreeting()}, {profile.name.split(" ")[0]}
+                  {getGreeting()}, {displayName}
                 </h2>
                 <Badge variant="violet" className="text-[10px]">
-                  <Sparkles className="h-3 w-3" />
-                  Prototype Demo
+                  {displayName}
                 </Badge>
               </div>
-              <p className="text-xs text-[var(--br-muted)] flex items-center gap-1.5 mt-0.5">
+              <p className="text-xs text-[var(--br-muted)] flex flex-wrap items-center gap-1.5 mt-0.5">
                 <CalendarDays className="h-3.5 w-3.5 text-[var(--br-accent)]" />
                 <span>{todayFormatted}</span>
-                <span>·</span>
-                <span>{profile.company}</span>
+                {profile.company && (
+                  <>
+                    <span>·</span>
+                    <span>{profile.company}</span>
+                  </>
+                )}
+                {authSession?.email && (
+                  <>
+                    <span>·</span>
+                    <span>{authSession.email}</span>
+                  </>
+                )}
               </p>
             </div>
           </div>

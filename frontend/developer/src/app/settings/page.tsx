@@ -473,8 +473,8 @@ export default function DeveloperSettingsPage() {
                     setNewPassword("");
                     setConfirmPassword("");
                     notify({
-                      title: "Password updated (Prototype)",
-                      description: "Syncs with Supabase Auth when connected.",
+                      title: "Password updated",
+                      description: "Saved to your account security settings.",
                       variant: "success",
                     });
                   }}
@@ -508,11 +508,11 @@ export default function DeveloperSettingsPage() {
                   variant="glass"
                   onClick={() => {
                     resetDemoWorkspace();
-                    notify({ title: "Demo data restored", variant: "success" });
+                    notify({ title: "Local cache cleared", variant: "success" });
                   }}
                 >
                   <RotateCcw className="h-4 w-4" />
-                  <span>Reset Demo Data</span>
+                  <span>Clear Local Cache</span>
                 </Button>
                 <Button
                   type="button"

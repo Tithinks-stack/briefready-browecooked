@@ -89,7 +89,12 @@ export default function MessagesPage() {
           </div>
 
           <div className="flex-1 space-y-2 overflow-y-auto">
-            {filteredConversations.map((conv) => {
+            {filteredConversations.length === 0 ? (
+              <p className="py-8 text-center text-xs text-[#929DB3]">
+                No conversations yet. Messages appear automatically once a specialist is assigned to a project.
+              </p>
+            ) : (
+              filteredConversations.map((conv) => {
               const isSelected = conv.id === activeConversation?.id;
               const lastMsg = conv.messages[conv.messages.length - 1];
               return (
@@ -144,7 +149,8 @@ export default function MessagesPage() {
                   )}
                 </button>
               );
-            })}
+            })
+            )}
           </div>
         </Card>
 

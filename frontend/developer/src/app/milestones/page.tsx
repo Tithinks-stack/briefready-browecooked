@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Clock, Eye, Lock, Plus, UploadCloud } from "lucide-react";
 import { DeveloperAppShell } from "@/components/layout/DeveloperAppShell";
 import { MilestoneBoardCard } from "@/components/milestones/MilestoneBoardCard";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +34,7 @@ import { validatePreviewFile } from "@/services/apiConfig";
 export default function MilestonesBoardPage() {
   const router = useRouter();
   const {
+    profile,
     projects,
     activityLog,
     createMilestone,
@@ -62,7 +64,20 @@ export default function MilestonesBoardPage() {
   const [previewError, setPreviewError] = useState<string | null>(null);
 
   const project = projects.find((p) => p.id === selectedProjectId) || projects[0];
-  if (!project) return null;
+  if (!project) {
+    return (
+      <DeveloperAppShell
+        title="Milestones & Deliverable Previews"
+        subtitle="Sequential phases stay locked until the preceding milestone is approved"
+      >
+        <EmptyState
+          icon={CheckCircle2}
+          title="No active project milestones yet"
+          description="Accepted project workspaces and their sequential milestones will appear here."
+        />
+      </DeveloperAppShell>
+    );
+  }
 
   const projectLogs = activityLog.filter((a) => a.projectId === project.id);
 
@@ -73,7 +88,8 @@ export default function MilestonesBoardPage() {
       phaseTitle: `Phase ${msPhase} · Specialist Deliverable`,
       name: msName.trim(),
       description: msDesc.trim() || "Gated project milestone.",
-      assignedOwner: msOwner || project.teamMembers[0]?.name || "Marcus Lindqvist",
+      assignedOwner:
+        msOwner || project.teamMembers[0]?.name || profile.fullName || "Specialist",
       dueDate: msDue,
       deliverables: msDeliverables
         .split("\n")

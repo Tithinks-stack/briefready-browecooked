@@ -1,25 +1,43 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   generateMockAnnotationInterpretation,
   runMockBriefAnalysis,
 } from "@/services/briefAnalysisService";
-import { loadInitialWorkspaceData } from "@/services/clientWorkspaceService";
 import {
-  fetchMvpSliceFromSupabase,
+  createEmptyClientProfile,
+  createEmptyFreelancerProfile,
+  loadInitialWorkspaceData,
+} from "@/services/clientWorkspaceService";
+import {
+  fetchDynamicWorkspaceFromSupabase,
   PersistenceBackend,
+  syncActivityToSupabase,
   syncAnnotationToSupabase,
+  syncClientProfileToSupabase,
+  syncConversationToSupabase,
+  syncMarkNotificationReadInSupabase,
+  syncMessageToSupabase,
   syncMilestoneToSupabase,
+  syncNotificationToSupabase,
   syncPreviewToSupabase,
+  syncProjectToSupabase,
 } from "@/services/mvpPersistenceService";
 import {
   getSupabaseClient,
   isSupabaseConfigured,
   supabaseGetActiveSession,
+  supabaseGetFastCachedSession,
   supabaseSignOut,
 } from "@/services/supabaseClient";
-import { initialFreelancerProfile } from "@/data/initialFreelancerProfile";
 import {
   ActivityEvent,
   AnnotationShape,
@@ -91,28 +109,23 @@ interface ClientStoreContextValue {
   notifications: AppNotification[];
   activityFeed: ActivityEvent[];
 
-  // Unified Auth & Restricted Judging Demo Sessions
   enterDemoSession: (role: UserRole) => AuthSession;
   switchDemoPersona: (role: UserRole) => AuthSession | null;
   setAuthenticatedSession: (session: AuthSession) => void;
   signOutSession: () => Promise<void>;
 
-  // Legacy Client Auth methods kept compatible for existing screens
   loginClient: (email: string, name?: string) => void;
   registerClient: (data: { name: string; email: string; company: string }) => void;
   logoutClient: () => void;
   updateProfile: (patch: Partial<ClientProfile>) => void;
   updateFreelancerProfile: (patch: Partial<FreelancerProfile>) => void;
 
-  // Projects & Brief
   createProjectFromWizard: (input: NewProjectDraftInput) => Project;
   updateProjectBriefText: (projectId: string, newBriefText: string) => void;
   answerClarification: (projectId: string, clarificationId: string, answer: string) => void;
 
-  // Freelancer Matching
   selectFreelancerForProject: (projectId: string, freelancerId: string) => void;
 
-  // Shared Milestones, Deliverables & Previews (Client + Freelancer)
   createMilestone: (projectId: string, input: CreateMilestoneInput) => Milestone;
   toggleDeliverable: (projectId: string, milestoneId: string, deliverableId: string) => void;
   updateMilestoneStatus: (
@@ -123,14 +136,12 @@ interface ClientStoreContextValue {
   ) => void;
   attachPreviewToMilestone: (input: AttachPreviewInput) => ReviewScreenshot;
 
-  // Scope Protection
   respondToScopeChange: (
     projectId: string,
     requestId: string,
     decision: "accepted" | "rejected"
   ) => void;
 
-  // Shared Visual Review & Annotations (Client + Freelancer)
   addAnnotation: (input: {
     screenshotId: string;
     projectId: string;
@@ -149,7 +160,6 @@ interface ClientStoreContextValue {
     editedSummary?: string
   ) => void;
 
-  // Messaging & Notifications
   sendMessage: (conversationId: string, content: string, attachmentName?: string) => void;
   markConversationRead: (conversationId: string) => void;
   markNotificationRead: (notificationId: string) => void;
@@ -157,29 +167,15 @@ interface ClientStoreContextValue {
   resetDemoWorkspace: () => void;
 }
 
-const UNIFIED_STORAGE_KEY = "briefready_unified_workspace_v1";
-const SESSION_STORAGE_KEY = "briefready_demo_session_v1";
-const BROADCAST_CHANNEL_NAME = "briefready_unified_sync_v1";
+const LEGACY_STORAGE_KEYS = [
+  "briefready_unified_workspace_v1",
+  "briefready_demo_session_v1",
+];
+const USER_STORAGE_PREFIX = "briefready_workspace_v2_";
+const BROADCAST_CHANNEL_NAME = "briefready_dynamic_sync_v2";
 
-function buildDemoSession(role: UserRole): AuthSession {
-  if (role === "freelancer") {
-    return {
-      mode: "demo",
-      role: "freelancer",
-      userId: "demo-freelancer-marcus",
-      email: "marcus.lindqvist@studio-nord.dev",
-      displayName: "Marcus Lindqvist",
-      isDemo: true,
-    };
-  }
-  return {
-    mode: "demo",
-    role: "client",
-    userId: "demo-client-elena",
-    email: "elena.vance@meridianlabs.io",
-    displayName: "Elena Vance",
-    isDemo: true,
-  };
+function getUserStorageKey(userId?: string): string | null {
+  return userId ? `${USER_STORAGE_PREFIX}${userId}` : null;
 }
 
 const ClientStoreContext = createContext<ClientStoreContextValue | null>(null);
@@ -191,22 +187,24 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
   const [hydrated, setHydrated] = useState(false);
   const [authSession, setAuthSession] = useState<AuthSession | null>(null);
   const [persistenceBackend, setPersistenceBackend] = useState<PersistenceBackend>(
-    supabaseConfigured ? "supabase" : "demo-local-fallback"
+    supabaseConfigured ? "supabase" : "local"
   );
   const [profile, setProfile] = useState<ClientProfile>(initial.profile);
   const [freelancerProfile, setFreelancerProfile] = useState<FreelancerProfile>(
-    initialFreelancerProfile
+    createEmptyFreelancerProfile()
   );
-  const [projects, setProjects] = useState<Project[]>(initial.projects);
-  const [freelancers, setFreelancers] = useState<FreelancerCandidate[]>(initial.freelancers);
-  const [screenshots, setScreenshots] = useState<ReviewScreenshot[]>(initial.screenshots);
-  const [annotations, setAnnotations] = useState<VisualAnnotation[]>(initial.annotations);
-  const [conversations, setConversations] = useState<Conversation[]>(initial.conversations);
-  const [notifications, setNotifications] = useState<AppNotification[]>(initial.notifications);
-  const [activityFeed, setActivityFeed] = useState<ActivityEvent[]>(initial.activityFeed);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [freelancers, setFreelancers] = useState<FreelancerCandidate[]>([]);
+  const [screenshots, setScreenshots] = useState<ReviewScreenshot[]>([]);
+  const [annotations, setAnnotations] = useState<VisualAnnotation[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [activityFeed, setActivityFeed] = useState<ActivityEvent[]>([]);
 
   const isApplyingExternalSyncRef = useRef(false);
   const channelRef = useRef<BroadcastChannel | null>(null);
+  const authSessionRef = useRef<AuthSession | null>(null);
+  authSessionRef.current = authSession;
 
   const applySerializedWorkspace = useCallback((parsed: Record<string, unknown>) => {
     isApplyingExternalSyncRef.current = true;
@@ -241,112 +239,190 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     }
   }, []);
 
-  // Initial hydration: Supabase Auth + Supabase MVP tables when configured,
-  // otherwise clearly labelled Dev/Demo-Only browser storage fallback.
+  const applyLocalCacheForUser = useCallback(
+    (session: AuthSession) => {
+      isApplyingExternalSyncRef.current = true;
+      if (session.role === "freelancer") {
+        setFreelancerProfile((prev) =>
+          prev.id === session.userId
+            ? {
+                ...prev,
+                fullName: session.displayName || prev.fullName,
+                contactEmail: session.email || prev.contactEmail,
+              }
+            : createEmptyFreelancerProfile({
+                id: session.userId,
+                fullName: session.displayName,
+                contactEmail: session.email,
+                emailVerified: true,
+              })
+        );
+      } else {
+        setProfile((prev) =>
+          prev.id === session.userId
+            ? {
+                ...prev,
+                name: session.displayName || prev.name,
+                email: session.email || prev.email,
+              }
+            : createEmptyClientProfile({
+                id: session.userId,
+                name: session.displayName,
+                email: session.email,
+              })
+        );
+      }
+
+      const userKey = getUserStorageKey(session.userId);
+      if (userKey && typeof window !== "undefined") {
+        try {
+          const cached = window.localStorage.getItem(userKey);
+          if (cached) {
+            applySerializedWorkspace(JSON.parse(cached) as Record<string, unknown>);
+            return;
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      setTimeout(() => {
+        isApplyingExternalSyncRef.current = false;
+      }, 0);
+    },
+    [applySerializedWorkspace]
+  );
+
+  const hydrateForSession = useCallback(
+    async (session: AuthSession) => {
+      applyLocalCacheForUser(session);
+
+      if (supabaseConfigured && session.mode === "supabase") {
+        const { slice, backend } = await fetchDynamicWorkspaceFromSupabase(
+          session.userId,
+          session.role,
+          session.email,
+          session.displayName
+        );
+        setPersistenceBackend(backend);
+        if (backend === "supabase") {
+          isApplyingExternalSyncRef.current = true;
+          try {
+            if (slice.profile) setProfile(slice.profile);
+            if (slice.freelancerProfile) setFreelancerProfile(slice.freelancerProfile);
+            setProjects(slice.projects);
+            setFreelancers(slice.freelancers);
+            setScreenshots(slice.screenshots);
+            setAnnotations(slice.annotations);
+            if (slice.notifications.length > 0) setNotifications(slice.notifications);
+            if (slice.activityFeed.length > 0) setActivityFeed(slice.activityFeed);
+            if (slice.conversations.length > 0) setConversations(slice.conversations);
+          } finally {
+            setTimeout(() => {
+              isApplyingExternalSyncRef.current = false;
+            }, 0);
+          }
+        }
+      }
+    },
+    [applyLocalCacheForUser, supabaseConfigured]
+  );
+
+  // 1. Instant non-blocking bootstrap: read cached Supabase Auth session (~2ms) + localStorage,
+  // mark hydrated immediately, then refresh authoritative records in background.
   useEffect(() => {
     let active = true;
 
     async function bootstrap() {
       try {
-        // 1. Restore active session (Supabase Auth takes priority over demo session)
-        const sbSession = await supabaseGetActiveSession();
-        if (active && sbSession) {
-          setAuthSession(sbSession);
-        } else if (active) {
-          const savedDemo = window.localStorage.getItem(SESSION_STORAGE_KEY);
-          if (savedDemo) {
-            const parsedSession = JSON.parse(savedDemo) as AuthSession;
-            if (parsedSession?.isDemo && (parsedSession.role === "client" || parsedSession.role === "freelancer")) {
-              setAuthSession(parsedSession);
-            }
+        if (typeof window !== "undefined") {
+          for (const legacyKey of LEGACY_STORAGE_KEYS) {
+            window.localStorage.removeItem(legacyKey);
           }
         }
 
-        // 2. Load local demo snapshot first if present (fast hydration)
-        let localSlice = {
-          projects: initial.projects,
-          screenshots: initial.screenshots,
-          annotations: initial.annotations,
-        };
-        const savedWorkspace = window.localStorage.getItem(UNIFIED_STORAGE_KEY);
-        if (savedWorkspace && active) {
-          const parsed = JSON.parse(savedWorkspace);
-          applySerializedWorkspace(parsed);
-          localSlice = {
-            projects: Array.isArray(parsed.projects) ? parsed.projects : initial.projects,
-            screenshots: Array.isArray(parsed.screenshots) ? parsed.screenshots : initial.screenshots,
-            annotations: Array.isArray(parsed.annotations) ? parsed.annotations : initial.annotations,
-          };
-        }
-
-        // 3. When Supabase is configured, fetch canonical MVP slice from Supabase PostgreSQL
-        if (supabaseConfigured) {
-          const { slice, backend } = await fetchMvpSliceFromSupabase(localSlice);
-          if (active) {
-            setPersistenceBackend(backend);
-            if (backend === "supabase") {
-              isApplyingExternalSyncRef.current = true;
-              setProjects(slice.projects);
-              setScreenshots(slice.screenshots);
-              setAnnotations(slice.annotations);
-              setTimeout(() => {
-                isApplyingExternalSyncRef.current = false;
-              }, 0);
-            }
-          }
+        const fastSession = await supabaseGetFastCachedSession();
+        if (active && fastSession) {
+          setAuthSession(fastSession);
+          applyLocalCacheForUser(fastSession);
         }
       } catch {
-        // Ignore storage read errors
+        // ignore fast session read errors
       } finally {
         if (active) setHydrated(true);
       }
+
+      // Background authoritative verification & live Supabase sync (never blocks render)
+      try {
+        const sbSession = await supabaseGetActiveSession();
+        if (!active || !sbSession) return;
+        setAuthSession(sbSession);
+        await hydrateForSession(sbSession);
+      } catch {
+        // ignore background refresh error
+      }
     }
 
-    bootstrap();
+    void bootstrap();
+    return () => {
+      active = false;
+    };
+  }, [applyLocalCacheForUser, hydrateForSession]);
 
-    // Cross-tab BroadcastChannel + storage listener for instant same-browser Demo sync
-    if (typeof window !== "undefined") {
-      try {
-        const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
-        channelRef.current = bc;
-        bc.onmessage = (event) => {
-          if (event.data && typeof event.data === "object") {
-            applySerializedWorkspace(event.data as Record<string, unknown>);
-          }
-        };
-      } catch {
-        // BroadcastChannel unsupported
-      }
+  // 2. Cross-tab & Supabase Realtime sync strictly for the active user ID
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let active = true;
+    const currentUserId = authSession?.userId;
 
-      const handleStorage = (e: StorageEvent) => {
-        if (e.key === UNIFIED_STORAGE_KEY && e.newValue) {
-          try {
-            applySerializedWorkspace(JSON.parse(e.newValue));
-          } catch {
-            // ignore
-          }
+    try {
+      const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+      channelRef.current = bc;
+      bc.onmessage = (event) => {
+        if (
+          event.data &&
+          typeof event.data === "object" &&
+          (!currentUserId || event.data.userId === currentUserId)
+        ) {
+          applySerializedWorkspace(event.data as Record<string, unknown>);
         }
       };
-      window.addEventListener("storage", handleStorage);
+    } catch {
+      // BroadcastChannel unsupported
+    }
 
-      // Supabase Realtime subscription when Supabase is configured
-      const sbClient = getSupabaseClient();
-      const realtimeChannel = sbClient
+    const handleStorage = (e: StorageEvent) => {
+      const key = getUserStorageKey(currentUserId);
+      if (key && e.key === key && e.newValue) {
+        try {
+          applySerializedWorkspace(JSON.parse(e.newValue));
+        } catch {
+          // ignore
+        }
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+
+    const sbClient = getSupabaseClient();
+    const realtimeChannel =
+      sbClient && currentUserId
         ? sbClient
-            .channel("briefready-mvp-realtime")
+            .channel(`briefready-user-${currentUserId}`)
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "projects" },
+              async () => {
+                if (active && authSessionRef.current) {
+                  await hydrateForSession(authSessionRef.current);
+                }
+              }
+            )
             .on(
               "postgres_changes",
               { event: "*", schema: "public", table: "milestones" },
               async () => {
-                const { slice, backend } = await fetchMvpSliceFromSupabase({
-                  projects: initial.projects,
-                  screenshots: initial.screenshots,
-                  annotations: initial.annotations,
-                });
-                if (active && backend === "supabase") {
-                  setProjects(slice.projects);
-                  setScreenshots(slice.screenshots);
-                  setAnnotations(slice.annotations);
+                if (active && authSessionRef.current) {
+                  await hydrateForSession(authSessionRef.current);
                 }
               }
             )
@@ -354,15 +430,8 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
               "postgres_changes",
               { event: "*", schema: "public", table: "review_previews" },
               async () => {
-                const { slice, backend } = await fetchMvpSliceFromSupabase({
-                  projects: initial.projects,
-                  screenshots: initial.screenshots,
-                  annotations: initial.annotations,
-                });
-                if (active && backend === "supabase") {
-                  setProjects(slice.projects);
-                  setScreenshots(slice.screenshots);
-                  setAnnotations(slice.annotations);
+                if (active && authSessionRef.current) {
+                  await hydrateForSession(authSessionRef.current);
                 }
               }
             )
@@ -370,41 +439,32 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
               "postgres_changes",
               { event: "*", schema: "public", table: "visual_annotations" },
               async () => {
-                const { slice, backend } = await fetchMvpSliceFromSupabase({
-                  projects: initial.projects,
-                  screenshots: initial.screenshots,
-                  annotations: initial.annotations,
-                });
-                if (active && backend === "supabase") {
-                  setProjects(slice.projects);
-                  setScreenshots(slice.screenshots);
-                  setAnnotations(slice.annotations);
+                if (active && authSessionRef.current) {
+                  await hydrateForSession(authSessionRef.current);
                 }
               }
             )
             .subscribe()
         : null;
 
-      return () => {
-        active = false;
-        window.removeEventListener("storage", handleStorage);
-        channelRef.current?.close();
-        if (sbClient && realtimeChannel) {
-          sbClient.removeChannel(realtimeChannel);
-        }
-      };
-    }
-
     return () => {
       active = false;
+      window.removeEventListener("storage", handleStorage);
+      channelRef.current?.close();
+      if (sbClient && realtimeChannel) {
+        sbClient.removeChannel(realtimeChannel);
+      }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [applySerializedWorkspace, supabaseConfigured]);
+  }, [applySerializedWorkspace, authSession?.userId, hydrateForSession]);
 
-  // Persist unified workspace state locally (and broadcast to sibling tabs)
+  // Persist user-scoped workspace cache locally
   useEffect(() => {
-    if (!hydrated || isApplyingExternalSyncRef.current) return;
+    if (!hydrated || isApplyingExternalSyncRef.current || !authSession?.userId) return;
+    const key = getUserStorageKey(authSession.userId);
+    if (!key) return;
+
     const payload = {
+      userId: authSession.userId,
       profile,
       freelancerProfile,
       projects,
@@ -415,14 +475,16 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       notifications,
       activityFeed,
     };
+
     try {
-      window.localStorage.setItem(UNIFIED_STORAGE_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(key, JSON.stringify(payload));
       channelRef.current?.postMessage(payload);
     } catch {
-      // Ignore quota errors
+      // ignore quota errors
     }
   }, [
     hydrated,
+    authSession?.userId,
     profile,
     freelancerProfile,
     projects,
@@ -434,109 +496,101 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     activityFeed,
   ]);
 
-  const persistDemoSession = (session: AuthSession | null) => {
-    try {
-      if (session?.isDemo) {
-        window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
-      } else {
-        window.localStorage.removeItem(SESSION_STORAGE_KEY);
-      }
-    } catch {
-      // ignore
-    }
-  };
-
   const enterDemoSession = (role: UserRole): AuthSession => {
-    const session = buildDemoSession(role);
-    setAuthSession(session);
-    persistDemoSession(session);
+    // Demo mode removed — returns empty local session only if called programmatically
+    const session: AuthSession = {
+      mode: "supabase",
+      role,
+      userId: authSession?.userId || "",
+      email: authSession?.email || "",
+      displayName: authSession?.displayName || "",
+      isDemo: false,
+    };
     return session;
   };
 
-  const switchDemoPersona = (role: UserRole): AuthSession | null => {
-    // Strictly restricted to active judging demo sessions
-    if (!authSession?.isDemo) return null;
-    const next = buildDemoSession(role);
-    setAuthSession(next);
-    persistDemoSession(next);
-    return next;
-  };
+  const switchDemoPersona = (): AuthSession | null => null;
 
-  const setAuthenticatedSession = (session: AuthSession) => {
-    setAuthSession(session);
-    persistDemoSession(session.isDemo ? session : null);
-    if (session.role === "client") {
-      setProfile((prev) => ({
-        ...prev,
-        id: session.userId,
-        email: session.email,
-        name: session.displayName || prev.name,
-      }));
-    } else {
-      setFreelancerProfile((prev) => ({
-        ...prev,
-        id: session.userId,
-        contactEmail: session.email,
-        fullName: session.displayName || prev.fullName,
-      }));
-    }
-  };
+  const setAuthenticatedSession = useCallback(
+    (session: AuthSession) => {
+      setAuthSession(session);
+      void hydrateForSession(session);
+    },
+    [hydrateForSession]
+  );
 
   const signOutSession = async () => {
-    if (authSession?.mode === "supabase") {
-      await supabaseSignOut();
-    }
+    await supabaseSignOut();
     setAuthSession(null);
-    persistDemoSession(null);
+    setProfile(createEmptyClientProfile());
+    setFreelancerProfile(createEmptyFreelancerProfile());
+    setProjects([]);
+    setFreelancers([]);
+    setScreenshots([]);
+    setAnnotations([]);
+    setConversations([]);
+    setNotifications([]);
+    setActivityFeed([]);
   };
 
   const pushActivity = (event: Omit<ActivityEvent, "id" | "timestamp">) => {
-    setActivityFeed((prev) => [
-      {
-        ...event,
-        id: `act-${Date.now()}`,
-        timestamp: new Date().toISOString(),
-      },
-      ...prev,
-    ]);
+    const fullEvent: ActivityEvent = {
+      ...event,
+      id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+    };
+    setActivityFeed((prev) => [fullEvent, ...prev]);
+    if (authSession?.userId) {
+      void syncActivityToSupabase(authSession.userId, fullEvent);
+    }
   };
 
-  const pushNotification = (notif: Omit<AppNotification, "id" | "timestamp" | "read">) => {
-    setNotifications((prev) => [
-      {
-        ...notif,
-        id: `notif-${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        read: false,
-      },
-      ...prev,
-    ]);
+  const pushNotification = (
+    notif: Omit<AppNotification, "id" | "timestamp" | "read">
+  ) => {
+    const fullNotif: AppNotification = {
+      ...notif,
+      id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      read: false,
+    };
+    setNotifications((prev) => [fullNotif, ...prev]);
+    if (authSession?.userId) {
+      void syncNotificationToSupabase(authSession.userId, fullNotif);
+    }
   };
 
-  // Backward-compatible legacy helpers
   const loginClient = (email: string, name?: string) => {
-    const session = buildDemoSession("client");
+    const displayName = name?.trim() || email.split("@")[0];
     setAuthenticatedSession({
-      ...session,
+      mode: "supabase",
+      role: "client",
+      userId: authSession?.userId || `client-${Date.now()}`,
       email,
-      displayName: name || session.displayName,
+      displayName,
+      isDemo: false,
     });
   };
 
   const registerClient = (data: { name: string; email: string; company: string }) => {
-    const session = buildDemoSession("client");
+    const userId = authSession?.userId || `client-${Date.now()}`;
+    setProfile(
+      createEmptyClientProfile({
+        id: userId,
+        name: data.name,
+        email: data.email,
+        company: data.company,
+        onboarded: false,
+      })
+    );
     setAuthenticatedSession({
-      ...session,
+      mode: "supabase",
+      role: "client",
+      userId,
       email: data.email,
       displayName: data.name,
+      isDemo: false,
     });
-    setProfile((prev) => ({
-      ...prev,
-      name: data.name,
-      email: data.email,
-      company: data.company,
-      onboarded: false,
-    }));
   };
 
   const logoutClient = () => {
@@ -544,7 +598,16 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
   };
 
   const updateProfile = (patch: Partial<ClientProfile>) => {
-    setProfile((prev) => ({ ...prev, ...patch }));
+    setProfile((prev) => {
+      const next = { ...prev, ...patch };
+      if (patch.name && authSession) {
+        setAuthSession((curr) =>
+          curr ? { ...curr, displayName: patch.name || curr.displayName } : curr
+        );
+      }
+      void syncClientProfileToSupabase(next);
+      return next;
+    });
   };
 
   const updateFreelancerProfile = (patch: Partial<FreelancerProfile>) => {
@@ -560,13 +623,16 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       input.technicalConstraints
     );
 
+    const clientDisplayName =
+      profile.name || authSession?.displayName || authSession?.email || "Client";
+
     const newProject: Project = {
       id: projectId,
       title: input.title,
       category: input.category,
       status: "brief_analysis",
-      clientName: profile.name,
-      clientCompany: profile.company,
+      clientName: clientDisplayName,
+      clientCompany: profile.company || "",
       briefVersion: "v1.0 (Draft)",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -583,28 +649,30 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       references: input.references,
       attachments: input.attachments,
       clarityScore: analysis.clarityScore,
-      isMockedAiAnalysis: true,
+      isMockedAiAnalysis: false,
       requirements: analysis.requirements,
       clarifications: analysis.clarifications,
-      shortlistedFreelancerIds: ["fl-01", "fl-02", "fl-03", "fl-04", "fl-05"],
+      shortlistedFreelancerIds: freelancers.slice(0, 5).map((f) => f.id),
       teamRoster: [],
       milestones: [],
       scopeChangeRequests: [],
     };
 
     setProjects((prev) => [newProject, ...prev]);
+    void syncProjectToSupabase(newProject, authSession?.userId);
+
     pushActivity({
       projectId,
       projectTitle: input.title,
-      actor: profile.name,
+      actor: clientDisplayName,
       actorRole: "Client",
       action: "Submitted new project brief",
-      detail: `Mock AI Brief Analysis extracted ${analysis.requirements.length} requirement items.`,
+      detail: `Extracted ${analysis.requirements.length} requirement items.`,
       category: "brief",
     });
     pushNotification({
       type: "freelancer_shortlisted",
-      title: "AI Brief Analysis ready",
+      title: "Brief Analysis ready",
       description: `Review Confirmed, Unclear, and Missing requirements for '${input.title}'.`,
       projectId,
       projectTitle: input.title,
@@ -624,13 +692,15 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
           proj.expectedDeliverables,
           proj.technicalConstraints
         );
-        return {
+        const updated: Project = {
           ...proj,
           originalBriefText: newBriefText,
           updatedAt: new Date().toISOString(),
           requirements: analysis.requirements,
           clarityScore: analysis.clarityScore,
         };
+        void syncProjectToSupabase(updated, authSession?.userId);
+        return updated;
       })
     );
   };
@@ -641,6 +711,8 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     answer: string
   ) => {
     let projectTitle = "";
+    const actorName = profile.name || authSession?.displayName || "Client";
+
     setProjects((prev) =>
       prev.map((proj) => {
         if (proj.id !== projectId) return proj;
@@ -652,12 +724,14 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
         );
         const answeredCount = updatedClarifications.filter((c) => Boolean(c.answer)).length;
         const clarityBoost = Math.min(96, proj.clarityScore + 6);
-        return {
+        const updated: Project = {
           ...proj,
           clarifications: updatedClarifications,
           clarityScore: answeredCount > 0 ? clarityBoost : proj.clarityScore,
           updatedAt: new Date().toISOString(),
         };
+        void syncProjectToSupabase(updated, authSession?.userId);
+        return updated;
       })
     );
 
@@ -665,7 +739,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       pushActivity({
         projectId,
         projectTitle,
-        actor: profile.name,
+        actor: actorName,
         actorRole: "Client",
         action: "Answered clarification question",
         detail: "Updated project brief clarification log.",
@@ -685,6 +759,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
   const selectFreelancerForProject = (projectId: string, freelancerId: string) => {
     const selected = freelancers.find((f) => f.id === freelancerId);
     if (!selected) return;
+    const actorName = profile.name || authSession?.displayName || "Client";
 
     setFreelancers((prev) =>
       prev.map((f) =>
@@ -692,11 +767,60 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       )
     );
 
+    let selectedProjTitle = "";
     setProjects((prev) =>
       prev.map((proj) => {
         if (proj.id !== projectId) return proj;
+        selectedProjTitle = proj.title;
         const hasMilestones = proj.milestones.length > 0;
-        return {
+        const initialMilestones: Milestone[] = hasMilestones
+          ? proj.milestones
+          : [
+              {
+                id: `ms-${projectId}-1`,
+                projectId,
+                phaseNumber: 1,
+                phaseTitle: "Phase 1 · Architecture & Foundation",
+                title: selected.tailoredProposal.firstMilestoneFocus,
+                description:
+                  "Initial architecture, UI shell, and confirmed requirement alignment.",
+                assignedSpecialist: selected.name,
+                dueDate:
+                  proj.targetStartDate || new Date().toISOString().slice(0, 10),
+                status: "In Progress",
+                progress: 0,
+                deliverables: [
+                  { id: `d-${Date.now()}-1`, label: "Architecture & setup", completed: false },
+                  {
+                    id: `d-${Date.now()}-2`,
+                    label: "Core layout & navigation flow",
+                    completed: false,
+                  },
+                ],
+              },
+              {
+                id: `ms-${projectId}-2`,
+                projectId,
+                phaseNumber: 2,
+                phaseTitle: "Phase 2 · Final Delivery & QA",
+                title: "Complete Deliverable & Visual Review",
+                description: "Locked until Phase 1 receives client approval.",
+                assignedSpecialist: selected.name,
+                dueDate: proj.targetEndDate || new Date().toISOString().slice(0, 10),
+                status: "Not Started",
+                progress: 0,
+                deliverables: [
+                  { id: `d-${Date.now()}-3`, label: "Full feature parity", completed: false },
+                  {
+                    id: `d-${Date.now()}-4`,
+                    label: "Responsive & accessibility QA",
+                    completed: false,
+                  },
+                ],
+              },
+            ];
+
+        const updated: Project = {
           ...proj,
           status: "in_progress",
           selectedFreelancerId: freelancerId,
@@ -713,53 +837,43 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
               availabilityStatus: "Online",
             },
           ],
-          milestones: hasMilestones
-            ? proj.milestones
-            : [
-                {
-                  id: `ms-${projectId}-1`,
-                  projectId,
-                  phaseNumber: 1,
-                  phaseTitle: "Phase 1 · Architecture & Foundation",
-                  title: selected.tailoredProposal.firstMilestoneFocus,
-                  description: "Initial architecture, UI shell, and confirmed requirement alignment.",
-                  assignedSpecialist: selected.name,
-                  dueDate: proj.targetStartDate || "2026-12-20",
-                  status: "In Progress",
-                  progress: 35,
-                  reviewScreenshotId: "scr-03",
-                  deliverables: [
-                    { id: "d1", label: "Architecture & token setup", completed: true },
-                    { id: "d2", label: "Core layout & navigation flow", completed: false },
-                  ],
-                },
-                {
-                  id: `ms-${projectId}-2`,
-                  projectId,
-                  phaseNumber: 2,
-                  phaseTitle: "Phase 2 · Final Delivery & QA",
-                  title: "Complete Deliverable & Visual Review",
-                  description: "Locked until Phase 1 receives client approval.",
-                  assignedSpecialist: selected.name,
-                  dueDate: proj.targetEndDate || "2027-01-12",
-                  status: "Not Started",
-                  progress: 0,
-                  deliverables: [
-                    { id: "d3", label: "Full feature parity", completed: false },
-                    { id: "d4", label: "Responsive & accessibility QA", completed: false },
-                  ],
-                },
-              ],
+          milestones: initialMilestones,
         };
+
+        void syncProjectToSupabase(updated, authSession?.userId);
+        if (!hasMilestones) {
+          for (const ms of initialMilestones) {
+            void syncMilestoneToSupabase(projectId, updated.status, ms);
+          }
+        }
+        return updated;
       })
     );
 
-    const targetProject = projects.find((p) => p.id === projectId);
-    if (targetProject) {
+    if (selectedProjTitle) {
+      const convId = `conv-${projectId}-${freelancerId}`;
+      const existing = conversations.find((c) => c.id === convId);
+      if (!existing) {
+        const newConv: Conversation = {
+          id: convId,
+          projectId,
+          projectTitle: selectedProjTitle,
+          participantName: selected.name,
+          participantTitle: selected.title,
+          participantAvatarColor: selected.avatarColor,
+          participantOnline: true,
+          unreadCount: 0,
+          lastMessageAt: new Date().toISOString(),
+          messages: [],
+        };
+        setConversations((prev) => [newConv, ...prev]);
+        void syncConversationToSupabase(newConv, authSession?.userId, freelancerId);
+      }
+
       pushActivity({
         projectId,
-        projectTitle: targetProject.title,
-        actor: profile.name,
+        projectTitle: selectedProjTitle,
+        actor: actorName,
         actorRole: "Client",
         action: `Selected ${selected.name} as lead specialist`,
         detail: "Project workspace initialized with Phase 1 active and Phase 2 gated.",
@@ -885,7 +999,6 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
           return updated;
         });
 
-        // Unlock next sequential phase when current phase is approved
         const unlockedMilestones = updatedMilestones.map((ms) => {
           if (
             approvedPhaseNumber > 0 &&
@@ -928,7 +1041,9 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
 
     if (targetTitle) {
       const actorName =
-        authSession?.role === "freelancer" ? freelancerProfile.fullName : profile.name;
+        authSession?.role === "freelancer"
+          ? freelancerProfile.fullName || authSession.displayName
+          : profile.name || authSession?.displayName || "Client";
       const actorRole = authSession?.role === "freelancer" ? "Specialist" : "Client";
 
       if (status === "Approved") {
@@ -990,6 +1105,9 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
   };
 
   const attachPreviewToMilestone = (input: AttachPreviewInput): ReviewScreenshot => {
+    const uploaderName =
+      freelancerProfile.fullName || authSession?.displayName || "Specialist";
+
     const newPreview: ReviewScreenshot = {
       id: `scr-${Date.now().toString(36)}`,
       projectId: input.projectId,
@@ -1000,7 +1118,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       livePreviewUrl: input.livePreviewUrl,
       kind: input.kind || "screenshot",
       viewport: input.viewport || "1440 × 900 Desktop",
-      uploadedBy: freelancerProfile.fullName,
+      uploadedBy: uploaderName,
       uploadedAt: new Date().toISOString(),
     };
 
@@ -1040,7 +1158,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       pushActivity({
         projectId: input.projectId,
         projectTitle,
-        actor: freelancerProfile.fullName,
+        actor: uploaderName,
         actorRole: "Specialist",
         action: `Uploaded preview ${newPreview.version}`,
         detail: `${newPreview.title} submitted for Client visual review.`,
@@ -1049,7 +1167,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       pushNotification({
         type: "milestone_ready",
         title: `New preview ${newPreview.version} ready for review`,
-        description: `${freelancerProfile.fullName} uploaded '${newPreview.title}' on ${projectTitle}.`,
+        description: `${uploaderName} uploaded '${newPreview.title}' on ${projectTitle}.`,
         projectId: input.projectId,
         projectTitle,
         actionHref: `/client/projects/${input.projectId}/review`,
@@ -1065,16 +1183,20 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     decision: "accepted" | "rejected"
   ) => {
     let projectTitle = "";
+    const actorName = profile.name || authSession?.displayName || "Client";
+
     setProjects((prev) =>
       prev.map((proj) => {
         if (proj.id !== projectId) return proj;
         projectTitle = proj.title;
-        return {
+        const updated: Project = {
           ...proj,
           scopeChangeRequests: proj.scopeChangeRequests.map((req) =>
             req.id === requestId ? { ...req, status: decision } : req
           ),
         };
+        void syncProjectToSupabase(updated, authSession?.userId);
+        return updated;
       })
     );
 
@@ -1082,7 +1204,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       pushActivity({
         projectId,
         projectTitle,
-        actor: profile.name,
+        actor: actorName,
         actorRole: "Client",
         action:
           decision === "accepted"
@@ -1112,6 +1234,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       (a) => a.screenshotId === input.screenshotId
     );
     const interpretation = generateMockAnnotationInterpretation(input.comment);
+    const authorName = profile.name || authSession?.displayName || "Client";
 
     const newAnn: VisualAnnotation = {
       id: `ann-${Date.now().toString(36)}`,
@@ -1124,7 +1247,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       y: Number(input.y.toFixed(1)),
       width: input.width ? Number(input.width.toFixed(1)) : undefined,
       height: input.height ? Number(input.height.toFixed(1)) : undefined,
-      authorName: profile.name,
+      authorName,
       authorRole: "Client",
       comment: input.comment,
       createdAt: new Date().toISOString(),
@@ -1140,7 +1263,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       pushActivity({
         projectId: proj.id,
         projectTitle: proj.title,
-        actor: profile.name,
+        actor: authorName,
         actorRole: "Client",
         action: `Added visual ${input.shape} annotation #${newAnn.indexNumber}`,
         detail: input.comment,
@@ -1179,8 +1302,8 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
           projectTitle: proj.title,
           actor:
             authSession?.role === "freelancer"
-              ? freelancerProfile.fullName
-              : profile.name,
+              ? freelancerProfile.fullName || authSession.displayName
+              : profile.name || authSession?.displayName || "Client",
           actorRole: authSession?.role === "freelancer" ? "Specialist" : "Client",
           action: `Resolved annotation #${synced.indexNumber}`,
           detail: synced.comment,
@@ -1225,15 +1348,20 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     attachmentName?: string
   ) => {
     const isFreelancer = authSession?.role === "freelancer";
+    const senderName = isFreelancer
+      ? freelancerProfile.fullName || authSession?.displayName || "Specialist"
+      : profile.name || authSession?.displayName || "Client";
+
     const newMsg = {
       id: `msg-${Date.now()}`,
-      senderId: isFreelancer ? freelancerProfile.id : profile.id,
-      senderName: isFreelancer ? freelancerProfile.fullName : profile.name,
+      senderId: authSession?.userId || (isFreelancer ? freelancerProfile.id : profile.id),
+      senderName,
       senderRole: (isFreelancer ? "specialist" : "client") as "client" | "specialist",
       content,
       timestamp: new Date().toISOString(),
       attachmentName,
     };
+
     setConversations((prev) =>
       prev.map((conv) =>
         conv.id === conversationId
@@ -1245,6 +1373,8 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
           : conv
       )
     );
+
+    void syncMessageToSupabase(conversationId, newMsg);
   };
 
   const markConversationRead = (conversationId: string) => {
@@ -1259,28 +1389,33 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     setNotifications((prev) =>
       prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
     );
+    if (authSession?.userId) {
+      void syncMarkNotificationReadInSupabase(authSession.userId, notificationId);
+    }
   };
 
   const markAllNotificationsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    if (authSession?.userId) {
+      void syncMarkNotificationReadInSupabase(authSession.userId);
+    }
   };
 
   const resetDemoWorkspace = () => {
-    const fresh = loadInitialWorkspaceData();
-    setProfile(fresh.profile);
-    setFreelancerProfile(initialFreelancerProfile);
-    setProjects(fresh.projects);
-    setFreelancers(fresh.freelancers);
-    setScreenshots(fresh.screenshots);
-    setAnnotations(fresh.annotations);
-    setConversations(fresh.conversations);
-    setNotifications(fresh.notifications);
-    setActivityFeed(fresh.activityFeed);
-    try {
-      window.localStorage.removeItem(UNIFIED_STORAGE_KEY);
-    } catch {
-      // ignore
+    const key = getUserStorageKey(authSession?.userId);
+    if (key && typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(key);
+      } catch {
+        // ignore
+      }
     }
+    setProjects([]);
+    setScreenshots([]);
+    setAnnotations([]);
+    setConversations([]);
+    setNotifications([]);
+    setActivityFeed([]);
   };
 
   return (

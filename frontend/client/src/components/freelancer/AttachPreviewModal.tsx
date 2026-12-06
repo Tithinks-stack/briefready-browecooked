@@ -26,7 +26,7 @@ import { Milestone, Project, ReviewScreenshot } from "@/types";
 
 const MOCKUP_PRESETS = [
   {
-    label: "Northstar Treasury Dashboard (v2.5 SVG)",
+    label: "Executive Web Dashboard (SVG Template)",
     url: "/mockups/treasury-preview-v2.svg",
   },
   {

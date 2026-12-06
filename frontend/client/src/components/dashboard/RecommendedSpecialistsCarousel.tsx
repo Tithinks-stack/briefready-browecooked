@@ -23,7 +23,7 @@ export function RecommendedSpecialistsCarousel({
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <span className="text-xs text-[var(--br-muted)]">
-          Top curated matches (prototype data)
+          Approved BriefReady specialists
         </span>
         <div className="flex items-center gap-1.5">
           <Button
@@ -33,6 +33,7 @@ export function RecommendedSpecialistsCarousel({
             onClick={() => scrollBy(-1)}
             className="h-7 w-7"
             aria-label="Previous specialists"
+            disabled={freelancers.length === 0}
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </Button>
@@ -43,16 +44,27 @@ export function RecommendedSpecialistsCarousel({
             onClick={() => scrollBy(1)}
             className="h-7 w-7"
             aria-label="Next specialists"
+            disabled={freelancers.length === 0}
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </Button>
         </div>
       </div>
 
-      <div
-        ref={scrollRef}
-        className="flex gap-3 overflow-x-auto pb-1 snap-x snap-mandatory"
-      >
+      {freelancers.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--br-border)] bg-[var(--br-surface)] px-4 py-8 text-center">
+          <p className="text-xs font-medium text-[var(--br-text)]">
+            No approved specialists yet
+          </p>
+          <p className="mt-1 text-[11px] text-[var(--br-muted)]">
+            Approved freelancers will appear here automatically once verified by an admin.
+          </p>
+        </div>
+      ) : (
+        <div
+          ref={scrollRef}
+          className="flex gap-3 overflow-x-auto pb-1 snap-x snap-mandatory"
+        >
         {freelancers.map((f) => (
           <Link
             key={f.id}
@@ -102,7 +114,8 @@ export function RecommendedSpecialistsCarousel({
             </div>
           </Link>
         ))}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -123,7 +123,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.profiles, public.projects, 
 -- Profiles policies
 DROP POLICY IF EXISTS "profiles_read_own_or_demo" ON public.profiles;
 CREATE POLICY "profiles_read_own_or_demo" ON public.profiles
-  FOR SELECT USING (is_demo = TRUE OR auth.uid()::text = id);
+  FOR SELECT USING (auth.uid()::text = id);
 
 DROP POLICY IF EXISTS "profiles_upsert_own" ON public.profiles;
 CREATE POLICY "profiles_upsert_own" ON public.profiles
@@ -133,13 +133,11 @@ CREATE POLICY "profiles_upsert_own" ON public.profiles
 DROP POLICY IF EXISTS "projects_access_own_or_demo" ON public.projects;
 CREATE POLICY "projects_access_own_or_demo" ON public.projects
   FOR ALL USING (
-    is_demo = TRUE
-    OR auth.uid()::text = client_id
+    auth.uid()::text = client_id
     OR auth.uid()::text = lead_freelancer_id
   )
   WITH CHECK (
-    is_demo = TRUE
-    OR auth.uid()::text = client_id
+    auth.uid()::text = client_id
     OR auth.uid()::text = lead_freelancer_id
   );
 
@@ -150,14 +148,14 @@ CREATE POLICY "milestones_access_via_project" ON public.milestones
     EXISTS (
       SELECT 1 FROM public.projects p
       WHERE p.id = milestones.project_id
-        AND (p.is_demo = TRUE OR auth.uid()::text = p.client_id OR auth.uid()::text = p.lead_freelancer_id)
+        AND (auth.uid()::text = p.client_id OR auth.uid()::text = p.lead_freelancer_id)
     )
   )
   WITH CHECK (
     EXISTS (
       SELECT 1 FROM public.projects p
       WHERE p.id = milestones.project_id
-        AND (p.is_demo = TRUE OR auth.uid()::text = p.client_id OR auth.uid()::text = p.lead_freelancer_id)
+        AND (auth.uid()::text = p.client_id OR auth.uid()::text = p.lead_freelancer_id)
     )
   );
 
@@ -168,14 +166,14 @@ CREATE POLICY "previews_access_via_project" ON public.review_previews
     EXISTS (
       SELECT 1 FROM public.projects p
       WHERE p.id = review_previews.project_id
-        AND (p.is_demo = TRUE OR auth.uid()::text = p.client_id OR auth.uid()::text = p.lead_freelancer_id)
+        AND (auth.uid()::text = p.client_id OR auth.uid()::text = p.lead_freelancer_id)
     )
   )
   WITH CHECK (
     EXISTS (
       SELECT 1 FROM public.projects p
       WHERE p.id = review_previews.project_id
-        AND (p.is_demo = TRUE OR auth.uid()::text = p.client_id OR auth.uid()::text = p.lead_freelancer_id)
+        AND (auth.uid()::text = p.client_id OR auth.uid()::text = p.lead_freelancer_id)
     )
   );
 
@@ -186,14 +184,14 @@ CREATE POLICY "annotations_access_via_project" ON public.visual_annotations
     EXISTS (
       SELECT 1 FROM public.projects p
       WHERE p.id = visual_annotations.project_id
-        AND (p.is_demo = TRUE OR auth.uid()::text = p.client_id OR auth.uid()::text = p.lead_freelancer_id)
+        AND (auth.uid()::text = p.client_id OR auth.uid()::text = p.lead_freelancer_id)
     )
   )
   WITH CHECK (
     EXISTS (
       SELECT 1 FROM public.projects p
       WHERE p.id = visual_annotations.project_id
-        AND (p.is_demo = TRUE OR auth.uid()::text = p.client_id OR auth.uid()::text = p.lead_freelancer_id)
+        AND (auth.uid()::text = p.client_id OR auth.uid()::text = p.lead_freelancer_id)
     )
   );
 
@@ -216,101 +214,4 @@ BEGIN
   END LOOP;
 END $$;
 
--- ============================================================================
--- Canonical Judging Demo Seed (Shared Northstar Treasury Client Portal v2)
--- ============================================================================
-
-INSERT INTO public.profiles (id, email, full_name, role, company, professional_title, timezone, bio, onboarded, is_demo)
-VALUES
-  ('demo-client-elena', 'elena.vance@meridianlabs.io', 'Elena Vance', 'client', 'Meridian Labs', 'VP of Product', 'America/New_York (EST)', 'Leading product strategy and client-facing treasury tools at Meridian Labs.', TRUE, TRUE),
-  ('demo-freelancer-marcus', 'marcus.lindqvist@studio-nord.dev', 'Marcus Lindqvist', 'freelancer', 'Studio Nord', 'Principal Product Engineer · Next.js & FinTech UI', 'CET (UTC+1)', 'Former staff frontend architect specializing in multi-entity B2B SaaS portals and gated visual delivery.', TRUE, TRUE)
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO public.projects (
-  id, title, category, status, client_id, client_name, client_company,
-  lead_freelancer_id, brief_version, current_phase, summary,
-  target_start_date, target_end_date, cadence, clarity_score, is_demo
-)
-VALUES (
-  'proj-northstar',
-  'Northstar Treasury Client Portal v2',
-  'Web Application · FinTech SaaS',
-  'awaiting_approval',
-  'demo-client-elena',
-  'Elena Vance',
-  'Meridian Labs',
-  'demo-freelancer-marcus',
-  'v1.0 (Confirmed)',
-  'Phase 2 · Core Delivery',
-  'Multi-entity B2B treasury portal with US/EU switching, 90-day cashflow projections, dual-signoff approval queue, and one-click CSV audit export.',
-  '2026-11-24',
-  '2026-12-28',
-  'Weekly gated milestone review',
-  86,
-  TRUE
-)
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO public.milestones (
-  id, project_id, phase_number, phase_title, title, description,
-  assigned_specialist, due_date, status, progress, deliverables, review_screenshot_id
-)
-VALUES
-  (
-    'ms-101', 'proj-northstar', 1, 'Phase 1 · Architecture & Shell',
-    'Entity Navigation & Midnight Token Foundation',
-    'Responsive layout shell, US/EU entity context switching, and accessible dark-mode tokens.',
-    'Marcus Lindqvist', '2026-12-01', 'Approved', 100,
-    '[{"id":"del-1","label":"Responsive sidebar & topbar shell","completed":true},{"id":"del-2","label":"US + EU entity context switcher","completed":true},{"id":"del-3","label":"WCAG AA dark contrast verification","completed":true}]'::jsonb,
-    NULL
-  ),
-  (
-    'ms-102', 'proj-northstar', 2, 'Phase 2 · Core Treasury Dashboard',
-    'Cashflow Projection & Dual-Signoff Queue',
-    'KPI grid, 90-day projection spline visualization, and pending dual-signoff transfer queue.',
-    'Marcus Lindqvist', '2026-12-09', 'In Review', 92,
-    '[{"id":"del-4","label":"4 KPI summary cards with SLA badges","completed":true},{"id":"del-5","label":"90-day cashflow projection spline chart","completed":true},{"id":"del-6","label":"Dual-signoff queue & ledger table","completed":true}]'::jsonb,
-    'scr-01'
-  ),
-  (
-    'ms-103', 'proj-northstar', 3, 'Phase 3 · Audit Exports & QA',
-    'CSV Audit Engine & Edge-Case Polish',
-    'Locked until Phase 2 receives client visual approval. Includes CSV audit export and final responsive QA.',
-    'Marcus Lindqvist', '2026-12-20', 'Not Started', 0,
-    '[{"id":"del-7","label":"One-click CSV audit export","completed":false},{"id":"del-8","label":"Empty & error state coverage","completed":false},{"id":"del-9","label":"Final responsive QA signoff","completed":false}]'::jsonb,
-    NULL
-  )
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO public.review_previews (
-  id, project_id, milestone_id, title, version, image_url, live_preview_url, viewport, kind, uploaded_by
-)
-VALUES (
-  'scr-01', 'proj-northstar', 'ms-102',
-  'Global Treasury Overview — Desktop v2.4', 'v2.4',
-  '/mockups/fintech-dashboard-v2.svg',
-  'https://northstar-preview.example.com',
-  '1440 × 900 Desktop', 'screenshot', 'Marcus Lindqvist'
-)
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO public.visual_annotations (
-  id, screenshot_id, project_id, milestone_id, index_number, shape, x, y, width, height,
-  author_name, author_role, comment, status, ai_interpretation
-)
-VALUES
-  (
-    'ann-01', 'scr-01', 'proj-northstar', 'ms-102', 1, 'pin', 47, 19, NULL, NULL,
-    'Elena Vance', 'Client',
-    'Can we make the ''2 SLA Urgent'' warning badge clickable so controllers jump straight to the urgent items inside the Signoff Queue?',
-    'Interpreted',
-    '{"summary":"Link the ''2 SLA Urgent'' status pill in the Pending Dual-Signoff KPI card to apply an urgent filter or scroll-focus the Signoff Queue.","proposedAction":"Convert KPI status badge into an interactive button that sets queueFilter = ''urgent'' and smoothly highlights matching rows.","affectedComponent":"TreasuryKpiGrid / SignoffQueuePanel","impactLevel":"Low","briefContextRef":"Confirmed: Dual-signoff approval workflow for high-value transfers.","isAiSuggestion":true,"specialistReviewState":"pending_specialist"}'::jsonb
-  ),
-  (
-    'ann-02', 'scr-01', 'proj-northstar', 'ms-102', 2, 'region', 24, 31, 45, 30,
-    'Elena Vance', 'Client',
-    'Inside the 90-day cashflow chart area, add a hover tooltip showing exact EUR vs USD breakdown for each data point.',
-    'Accepted',
-    '{"summary":"Add an interactive chart crosshair tooltip displaying date, total consolidated balance, and USD/EUR currency split.","proposedAction":"Attach hover crosshair state to the 90-day projection SVG path with formatted currency breakdown popover.","affectedComponent":"CashflowProjectionChart","impactLevel":"Medium","briefContextRef":"Confirmed: US and EU consolidated entities + 90-day cashflow chart.","isAiSuggestion":true,"specialistReviewState":"accepted"}'::jsonb
-  )
-ON CONFLICT (id) DO NOTHING;
+-- Clean schema ready for real dynamic user registrations and projects.

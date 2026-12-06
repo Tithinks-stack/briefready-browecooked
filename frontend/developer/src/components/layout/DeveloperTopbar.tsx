@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ThemeSelector } from "@/components/theme/ThemeSelector";
 import { useDeveloperStore } from "@/hooks/useDeveloperStore";
-import { formatRelativeDate, getInitials } from "@/lib/utils";
+import { formatRelativeDate, getGreeting, getInitials } from "@/lib/utils";
 import { useMidnightToast } from "@/components/ui/toast";
 
 export function computeProfileCompletion(
@@ -69,6 +69,10 @@ export function DeveloperTopbar({
 
   const unreadCount = notifications.filter((n) => !n.read).length;
   const completionPct = computeProfileCompletion(profile);
+  const displayName =
+    profile.fullName?.trim() ||
+    profile.contactEmail?.split("@")[0] ||
+    "Specialist";
 
   return (
     <header
@@ -91,10 +95,10 @@ export function DeveloperTopbar({
 
         <div className="min-w-0">
           <h1 className="truncate text-sm sm:text-base font-semibold text-[var(--br-text)]">
-            {title || `Welcome back, ${profile.fullName}`}
+            {title || `${getGreeting()}, ${displayName}`}
           </h1>
           <p className="hidden sm:block truncate text-xs text-[var(--br-muted)]">
-            {subtitle || `${profile.title} · Specialist Workspace`}
+            {subtitle || (profile.title ? `${profile.title} · Specialist Workspace` : "Specialist Workspace")}
           </p>
         </div>
       </div>
@@ -140,28 +144,34 @@ export function DeveloperTopbar({
               )}
             </div>
             <div className="max-h-72 divide-y divide-[var(--br-border)] overflow-y-auto">
-              {notifications.slice(0, 5).map((n) => (
-                <Link
-                  key={n.id}
-                  href={n.href}
-                  onClick={() => markNotificationRead(n.id)}
-                  className="flex items-start gap-3 px-4 py-3 hover:bg-[var(--br-accent-soft)]"
-                >
-                  <span
-                    className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: n.read ? "var(--br-muted)" : "var(--br-accent)" }}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-[var(--br-text)]">{n.title}</p>
-                    <p className="mt-0.5 line-clamp-2 text-xs text-[var(--br-muted)]">
-                      {n.description}
-                    </p>
-                    <p className="mt-1 text-[10px] text-[var(--br-muted)] opacity-75">
-                      {formatRelativeDate(n.timestamp)}
-                    </p>
-                  </div>
-                </Link>
-              ))}
+              {notifications.length === 0 ? (
+                <div className="px-4 py-6 text-center text-xs text-[var(--br-muted)]">
+                  No notifications yet.
+                </div>
+              ) : (
+                notifications.slice(0, 5).map((n) => (
+                  <Link
+                    key={n.id}
+                    href={n.href}
+                    onClick={() => markNotificationRead(n.id)}
+                    className="flex items-start gap-3 px-4 py-3 hover:bg-[var(--br-accent-soft)]"
+                  >
+                    <span
+                      className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: n.read ? "var(--br-muted)" : "var(--br-accent)" }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-[var(--br-text)]">{n.title}</p>
+                      <p className="mt-0.5 line-clamp-2 text-xs text-[var(--br-muted)]">
+                        {n.description}
+                      </p>
+                      <p className="mt-1 text-[10px] text-[var(--br-muted)] opacity-75">
+                        {formatRelativeDate(n.timestamp)}
+                      </p>
+                    </div>
+                  </Link>
+                ))
+              )}
             </div>
             <div style={{ borderColor: "var(--br-border)" }} className="border-t p-2.5 text-center">
               <Link href="/notifications" className="text-xs font-medium text-[var(--br-accent)] hover:underline">
@@ -180,16 +190,16 @@ export function DeveloperTopbar({
                 }}
                 className="flex h-6 w-6 items-center justify-center rounded-lg text-[11px] font-bold text-[#080D1A]"
               >
-                {getInitials(profile.fullName)}
+                {getInitials(displayName)}
               </span>
-              <span className="hidden md:inline text-xs font-medium">
-                {profile.fullName.split(" ")[0]}
+              <span className="hidden md:inline max-w-[140px] truncate text-xs font-medium">
+                {displayName}
               </span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
             <DropdownMenuLabel>
-              <p className="text-xs font-semibold text-[var(--br-text)]">{profile.fullName}</p>
+              <p className="text-xs font-semibold text-[var(--br-text)]">{displayName}</p>
               <p className="text-[11px] font-normal text-[var(--br-muted)]">
                 Mode: {profile.activeRole === "freelancer" ? "Freelancer" : "Client"}
               </p>

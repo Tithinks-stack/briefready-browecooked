@@ -44,8 +44,12 @@ export function ClientTopbar({
   } = useClientStore();
   const [searchQuery, setSearchQuery] = useState("");
 
-  const displayName = authSession?.displayName || profile.name;
-  const displayEmail = authSession?.email || profile.email;
+  const displayName =
+    profile.name?.trim() ||
+    authSession?.displayName?.trim() ||
+    authSession?.email?.split("@")[0] ||
+    "User";
+  const displayEmail = profile.email?.trim() || authSession?.email || "";
 
   const unreadCount = notifications.filter((n) => !n.read).length;
   const recentNotifications = notifications.slice(0, 4);
@@ -136,30 +140,36 @@ export function ClientTopbar({
               )}
             </div>
             <div className="max-h-80 divide-y divide-[var(--br-border)] overflow-y-auto">
-              {recentNotifications.map((notif) => (
-                <Link
-                  key={notif.id}
-                  href={notif.actionHref}
-                  onClick={() => markNotificationRead(notif.id)}
-                  className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-[var(--br-accent-soft)]"
-                >
-                  <span
-                    className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
-                    style={{
-                      backgroundColor: notif.read ? "var(--br-muted)" : "var(--br-accent)",
-                    }}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-[var(--br-text)]">{notif.title}</p>
-                    <p className="mt-0.5 line-clamp-2 text-xs text-[var(--br-muted)]">
-                      {notif.description}
-                    </p>
-                    <p className="mt-1 text-[10px] text-[var(--br-muted)] opacity-75">
-                      {formatRelativeDate(notif.timestamp)}
-                    </p>
-                  </div>
-                </Link>
-              ))}
+              {recentNotifications.length === 0 ? (
+                <div className="px-4 py-6 text-center text-xs text-[var(--br-muted)]">
+                  No notifications yet.
+                </div>
+              ) : (
+                recentNotifications.map((notif) => (
+                  <Link
+                    key={notif.id}
+                    href={notif.actionHref}
+                    onClick={() => markNotificationRead(notif.id)}
+                    className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-[var(--br-accent-soft)]"
+                  >
+                    <span
+                      className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                      style={{
+                        backgroundColor: notif.read ? "var(--br-muted)" : "var(--br-accent)",
+                      }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-[var(--br-text)]">{notif.title}</p>
+                      <p className="mt-0.5 line-clamp-2 text-xs text-[var(--br-muted)]">
+                        {notif.description}
+                      </p>
+                      <p className="mt-1 text-[10px] text-[var(--br-muted)] opacity-75">
+                        {formatRelativeDate(notif.timestamp)}
+                      </p>
+                    </div>
+                  </Link>
+                ))
+              )}
             </div>
             <div style={{ borderColor: "var(--br-border)" }} className="border-t p-2.5 text-center">
               <Link href="/notifications" className="text-xs font-medium text-[var(--br-accent)] hover:underline">
@@ -180,8 +190,8 @@ export function ClientTopbar({
               >
                 {getInitials(displayName)}
               </span>
-              <span className="hidden md:inline text-xs font-medium">
-                {displayName.split(" ")[0]}
+              <span className="hidden md:inline max-w-[140px] truncate text-xs font-medium">
+                {displayName}
               </span>
             </Button>
           </DropdownMenuTrigger>

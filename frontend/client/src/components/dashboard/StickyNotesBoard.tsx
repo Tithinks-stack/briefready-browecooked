@@ -6,6 +6,10 @@ import { Calendar, GripVertical, Pin, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import {
+  fetchWorkspaceNotesFromSupabase,
+  syncWorkspaceNotesToSupabase,
+} from "@/services/mvpPersistenceService";
 
 export type NoteColor = "amber" | "lavender" | "mint" | "rose" | "sky";
 export type NoteStyle = "pastel" | "glass" | "paper";
@@ -56,12 +60,16 @@ const NOTE_PALETTES: Record<
   },
 };
 
+const EMPTY_NOTES: StickyNoteItem[] = [];
+
 export function StickyNotesBoard({
   storageKey,
-  initialNotes,
+  userId,
+  initialNotes = EMPTY_NOTES,
 }: {
   storageKey: string;
-  initialNotes: StickyNoteItem[];
+  userId?: string;
+  initialNotes?: StickyNoteItem[];
 }) {
   const [notes, setNotes] = useState<StickyNoteItem[]>(initialNotes);
   const [loadedKey, setLoadedKey] = useState("");
@@ -72,19 +80,48 @@ export function StickyNotesBoard({
   const [draggedId, setDraggedId] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(storageKey);
-      if (saved) {
-        setNotes(JSON.parse(saved));
-      } else {
-        setNotes(initialNotes);
+    let active = true;
+
+    async function loadNotes() {
+      try {
+        if (userId) {
+          const remote = await fetchWorkspaceNotesFromSupabase(userId);
+          if (active && remote) {
+            setNotes(
+              remote.map((r) => ({
+                id: String(r.id),
+                text: String(r.text || ""),
+                color: (r.color as NoteColor) || "lavender",
+                style: (r.style as NoteStyle) || "pastel",
+                pinned: Boolean(r.pinned),
+                reminderDate: (r.reminder_date as string | null) || undefined,
+                rotation: Number(r.rotation ?? 0),
+              }))
+            );
+            setLoadedKey(storageKey);
+            return;
+          }
+        }
+        const saved = window.localStorage.getItem(storageKey);
+        if (active) {
+          if (saved) {
+            setNotes(JSON.parse(saved));
+          } else {
+            setNotes(initialNotes);
+          }
+        }
+      } catch {
+        if (active) setNotes(initialNotes);
+      } finally {
+        if (active) setLoadedKey(storageKey);
       }
-    } catch {
-      setNotes(initialNotes);
-    } finally {
-      setLoadedKey(storageKey);
     }
-  }, [storageKey, initialNotes]);
+
+    void loadNotes();
+    return () => {
+      active = false;
+    };
+  }, [storageKey, userId, initialNotes]);
 
   useEffect(() => {
     if (loadedKey !== storageKey) return;
@@ -93,7 +130,10 @@ export function StickyNotesBoard({
     } catch {
       // ignore
     }
-  }, [notes, storageKey, loadedKey]);
+    if (userId) {
+      void syncWorkspaceNotesToSupabase(userId, notes);
+    }
+  }, [notes, storageKey, loadedKey, userId]);
 
   const sortedNotes = [...notes].sort((a, b) => Number(b.pinned) - Number(a.pinned));
 
@@ -178,7 +218,12 @@ export function StickyNotesBoard({
       </form>
 
       {/* Floating Sticky Notes Grid */}
-      <div className="grid gap-3 sm:grid-cols-2">
+      {sortedNotes.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-[var(--br-border)] bg-[var(--br-surface)] px-4 py-6 text-center text-xs text-[var(--br-muted)]">
+          No notes yet. Add a quick reminder above to pin it to your workspace.
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
         {sortedNotes.map((note) => {
           const themeClass = NOTE_PALETTES[note.color][note.style];
           return (
@@ -276,7 +321,8 @@ export function StickyNotesBoard({
             </motion.div>
           );
         })}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

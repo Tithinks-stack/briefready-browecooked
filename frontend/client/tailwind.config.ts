@@ -1,11 +1,20 @@
 import type { Config } from "tailwindcss";
+import path from "path";
+import { fileURLToPath } from "url";
+import tailwindcssAnimate from "tailwindcss-animate";
+
+const currentDir =
+  typeof __dirname !== "undefined"
+    ? __dirname
+    : path.dirname(fileURLToPath(import.meta.url));
+const clientSrc = path.join(currentDir, "src").replace(/\\/g, "/");
 
 const config: Config = {
   darkMode: ["class"],
   content: [
-    "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
-    "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
-    "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
+    `${clientSrc}/pages/**/*.{js,ts,jsx,tsx,mdx}`,
+    `${clientSrc}/components/**/*.{js,ts,jsx,tsx,mdx}`,
+    `${clientSrc}/app/**/*.{js,ts,jsx,tsx,mdx}`,
   ],
   theme: {
     extend: {
@@ -101,7 +110,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [tailwindcssAnimate],
 };
 
 export default config;

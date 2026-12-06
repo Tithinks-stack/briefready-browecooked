@@ -38,7 +38,7 @@ export function AIInterpretationCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#C4B5FD]">
           <Sparkles className="h-3 w-3" />
-          <span>AI Interpretation Suggestion (Mocked)</span>
+          <span>AI Interpretation Suggestion</span>
         </span>
         {reviewBadge}
       </div>
@@ -93,7 +93,7 @@ export function AIInterpretationCard({
       {!editing && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-2.5">
           <span className="text-[10px] text-[#929DB3]">
-            Specialist Gate (Prototype Demo):
+            Specialist Review Gate:
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             <Button

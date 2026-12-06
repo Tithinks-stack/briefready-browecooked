@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertCircle,
   ArrowRight,
+  CalendarDays,
   CheckCircle2,
   Clock,
   Eye,
@@ -13,21 +14,25 @@ import {
 } from "lucide-react";
 import { FreelancerAppShell } from "@/components/freelancer/FreelancerAppShell";
 import { MilestoneStatusBadge, ProjectStatusBadge } from "@/components/shared/ProjectStatusBadge";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useUnifiedWorkspace } from "@/hooks/useClientStore";
-import { formatRelativeDate, formatShortDate } from "@/lib/utils";
+import { formatRelativeDate, formatShortDate, getGreeting, getInitials } from "@/lib/utils";
 
 export default function FreelancerDashboardPage() {
   const { authSession, freelancerProfile, projects, screenshots, annotations } =
     useUnifiedWorkspace();
 
   const activeProjects = projects.filter(
-    (p) => p.status === "in_progress" || p.status === "awaiting_approval" || p.milestones.length > 0
+    (p) =>
+      p.status === "in_progress" ||
+      p.status === "awaiting_approval" ||
+      p.milestones.length > 0
   );
-  const flagship = projects.find((p) => p.id === "proj-northstar") || activeProjects[0];
+  const flagship = activeProjects[0];
 
   const allMilestones = activeProjects.flatMap((p) => p.milestones);
   const inReviewCount = allMilestones.filter((m) => m.status === "In Review").length;
@@ -37,20 +42,78 @@ export default function FreelancerDashboardPage() {
   );
   const openAnnotations = annotations.filter((a) => a.status !== "Resolved");
 
-  const displayName = authSession?.displayName || freelancerProfile.fullName;
+  const displayName =
+    freelancerProfile.fullName?.trim() ||
+    authSession?.displayName?.trim() ||
+    authSession?.email?.split("@")[0] ||
+    "Freelancer";
+
+  const todayFormatted = new Date().toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
 
   return (
     <FreelancerAppShell
       title="Freelancer Overview"
-      subtitle={`Welcome back, ${displayName} · Shared project execution & visual review queue`}
+      subtitle={`${getGreeting()}, ${displayName} · Shared project execution & visual review queue`}
     >
       <div className="space-y-6">
+        {/* Dynamic Profile Greeting Header */}
+        <div
+          style={{
+            borderColor: "var(--br-border)",
+            backgroundColor: "var(--br-card-bg)",
+            boxShadow: "var(--br-shadow)",
+          }}
+          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border px-5 py-4 backdrop-blur-xl"
+        >
+          <div className="flex items-center gap-3.5">
+            <div
+              style={{
+                background: "linear-gradient(135deg, var(--br-accent-2), var(--br-accent))",
+              }}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-bold text-[#080D1A] shadow-md"
+            >
+              {getInitials(displayName)}
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg sm:text-xl font-bold text-[var(--br-text)]">
+                  {getGreeting()}, {displayName}
+                </h2>
+                <Badge variant="violet" className="text-[10px]">
+                  {displayName}
+                </Badge>
+              </div>
+              <p className="text-xs text-[var(--br-muted)] flex flex-wrap items-center gap-1.5 mt-0.5">
+                <CalendarDays className="h-3.5 w-3.5 text-[var(--br-accent)]" />
+                <span>{todayFormatted}</span>
+                {freelancerProfile.title && (
+                  <>
+                    <span>·</span>
+                    <span>{freelancerProfile.title}</span>
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <Button asChild variant="glass" size="sm">
+            <Link href="/freelancer/onboarding">
+              <span>View / Edit Profile</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </Button>
+        </div>
+
         {/* KPI Row */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardContent className="p-5 flex items-center justify-between">
               <div>
-                <p className="text-xs text-[#929DB3]">Shared Active Projects</p>
+                <p className="text-xs text-[#929DB3]">Active Projects</p>
                 <p className="mt-1 text-2xl font-bold text-[#F4F6FC]">{activeProjects.length}</p>
               </div>
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#8B9CFF]/15 text-[#8B9CFF]">
@@ -121,16 +184,19 @@ export default function FreelancerDashboardPage() {
           </Card>
         )}
 
-        {/* Shared Flagship Project Hero */}
-        {flagship && (
+        {/* Active Project Card or Clean Empty State */}
+        {flagship ? (
           <Card className="border-[#8B9CFF]/30 bg-gradient-to-br from-[#8B9CFF]/[0.08] via-white/[0.03] to-transparent">
             <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <ProjectStatusBadge status={flagship.status} />
-                  <Badge variant="secondary">
-                    Client: {flagship.clientName || "Elena Vance"} ({flagship.clientCompany || "Meridian Labs"})
-                  </Badge>
+                  {flagship.clientName && (
+                    <Badge variant="secondary">
+                      Client: {flagship.clientName}
+                      {flagship.clientCompany ? ` (${flagship.clientCompany})` : ""}
+                    </Badge>
+                  )}
                   <Badge variant="violet">
                     {screenshots.filter((s) => s.projectId === flagship.id).length} Preview Versions
                   </Badge>
@@ -159,29 +225,42 @@ export default function FreelancerDashboardPage() {
                 {flagship.summary}
               </p>
 
-              <div className="grid gap-3 md:grid-cols-3">
-                {flagship.milestones.map((ms) => (
-                  <div
-                    key={ms.id}
-                    className="rounded-xl border border-white/[0.08] bg-[#0D1425]/65 p-4 space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#929DB3]">
-                        {ms.phaseTitle}
-                      </span>
-                      <MilestoneStatusBadge status={ms.status} />
+              {flagship.milestones.length > 0 && (
+                <div className="grid gap-3 md:grid-cols-3">
+                  {flagship.milestones.map((ms) => (
+                    <div
+                      key={ms.id}
+                      className="rounded-xl border border-white/[0.08] bg-[#0D1425]/65 p-4 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#929DB3]">
+                          {ms.phaseTitle}
+                        </span>
+                        <MilestoneStatusBadge status={ms.status} />
+                      </div>
+                      <p className="text-sm font-semibold text-[#F4F6FC]">{ms.title}</p>
+                      <Progress value={ms.progress} />
+                      <div className="flex items-center justify-between text-[11px] text-[#929DB3]">
+                        <span>{ms.progress}% deliverables</span>
+                        <span>Due {formatShortDate(ms.dueDate)}</span>
+                      </div>
                     </div>
-                    <p className="text-sm font-semibold text-[#F4F6FC]">{ms.title}</p>
-                    <Progress value={ms.progress} />
-                    <div className="flex items-center justify-between text-[11px] text-[#929DB3]">
-                      <span>{ms.progress}% deliverables</span>
-                      <span>Due {formatShortDate(ms.dueDate)}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
+        ) : (
+          <EmptyState
+            icon={FolderKanban}
+            title="No assigned projects yet"
+            description="Once a client selects you for a project, it will appear here with milestones, deliverables, and visual reviews."
+            action={
+              <Button asChild variant="glass" size="sm">
+                <Link href="/freelancer/onboarding">Review Your Profile</Link>
+              </Button>
+            }
+          />
         )}
 
         {/* Recent Client Visual Annotations */}

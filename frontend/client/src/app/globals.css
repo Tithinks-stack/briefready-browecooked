@@ -54,7 +54,14 @@
 
   html {
     color-scheme: dark;
+    scroll-behavior: smooth;
     transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
   }
 
   html.light {
@@ -65,7 +72,7 @@
     background-color: var(--br-bg);
     color: var(--br-text);
     font-feature-settings: "rlig" 1, "calt" 1;
-    overflow-x: hidden;
+    overflow-x: clip;
     transition: background-color 0.28s ease, color 0.28s ease;
   }
 }

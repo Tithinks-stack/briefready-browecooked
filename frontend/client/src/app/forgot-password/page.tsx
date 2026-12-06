@@ -6,12 +6,13 @@ import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { AlertCircle, ArrowLeft, CheckCircle2, Mail, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, Mail } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabaseResetPassword, isSupabaseConfigured } from "@/services/supabaseClient";
+import { BriefReadyLogo } from "@/components/shared/BriefReadyLogo";
 
 const forgotSchema = z.object({
   email: z.string().email("Enter the email associated with your BriefReady account"),
@@ -46,21 +47,13 @@ function ForgotPasswordContent() {
   return (
     <div className="relative flex min-h-screen items-center justify-center midnight-ambient px-4 py-12">
       <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center text-center space-y-2">
-          <div
-            style={{
-              background:
-                "linear-gradient(135deg, var(--br-accent), var(--br-accent-2))",
-            }}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl text-[#080D1A]"
-          >
-            <Sparkles className="h-5 w-5" />
-          </div>
+        <div className="flex flex-col items-center text-center space-y-2.5">
+          <BriefReadyLogo className="h-9 sm:h-10" priority />
           <h1 className="text-xl font-bold text-[var(--br-text)]">
             Account Password Recovery
           </h1>
           <p className="text-xs text-[var(--br-muted)]">
-            BriefReady Unified Supabase Auth
+            Unified Supabase Auth
           </p>
         </div>
 

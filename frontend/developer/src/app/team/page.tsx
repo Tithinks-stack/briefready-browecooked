@@ -10,6 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import { DeveloperAppShell } from "@/components/layout/DeveloperAppShell";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,7 +58,20 @@ export default function TeamWorkspacePage() {
   const [phaseNum, setPhaseNum] = useState("2");
 
   const project = projects.find((p) => p.id === selectedProjectId) || projects[0];
-  if (!project) return null;
+  if (!project) {
+    return (
+      <DeveloperAppShell
+        title="Team Workspace"
+        subtitle="Manage specialist collaborators assigned to your active projects"
+      >
+        <EmptyState
+          icon={Users}
+          title="No active project team yet"
+          description="Once you accept a project invitation, you can add and assign specialist team members here."
+        />
+      </DeveloperAppShell>
+    );
+  }
 
   const specialistThreads = threads.filter(
     (t) => t.projectId === project.id && t.threadType === "specialist-internal"

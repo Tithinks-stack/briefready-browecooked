@@ -1,13 +1,50 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { API_CONFIG } from "@/services/apiConfig";
-import { AuthSession, UserRole } from "@/types";
+import { AuthSession, FreelancerProfileStatus, UserRole } from "@/types";
 
 let cachedClient: SupabaseClient | null = null;
+const SESSION_CACHE_PREFIX = "briefready_session_cache_v2_";
+
+function writeCachedSession(session: AuthSession): void {
+  if (typeof window === "undefined" || !session.userId) return;
+  try {
+    window.localStorage.setItem(
+      `${SESSION_CACHE_PREFIX}${session.userId}`,
+      JSON.stringify(session)
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readCachedSession(userId: string): AuthSession | null {
+  if (typeof window === "undefined" || !userId) return null;
+  try {
+    const raw = window.localStorage.getItem(`${SESSION_CACHE_PREFIX}${userId}`);
+    return raw ? (JSON.parse(raw) as AuthSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearAllCachedSessions(): void {
+  if (typeof window === "undefined") return;
+  try {
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith(SESSION_CACHE_PREFIX)) {
+        window.localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
 
 /**
  * Returns a configured Supabase client when NEXT_PUBLIC_SUPABASE_URL and
  * NEXT_PUBLIC_SUPABASE_ANON_KEY are provided. Returns null in unconfigured
- * local development / demo-only environments.
+ * local environments.
  */
 export function getSupabaseClient(): SupabaseClient | null {
   if (!API_CONFIG.supabaseUrl || !API_CONFIG.supabaseAnonKey) {
@@ -34,9 +71,17 @@ export interface AuthResult {
   error?: string;
 }
 
+export async function supabaseGetAccessToken(): Promise<string | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data } = await client.auth.getSession();
+  return data.session?.access_token || null;
+}
+
 /**
  * Resolves the authoritative user role from the Supabase `profiles` table,
- * falling back to verified user_metadata only if the profile row is not yet created.
+ * falling back to verified user_metadata (never allowing self-assigned admin)
+ * when the profile row is not yet created.
  */
 async function resolveAuthoritativeProfile(
   client: SupabaseClient,
@@ -44,15 +89,32 @@ async function resolveAuthoritativeProfile(
   fallbackEmail: string,
   metadata?: Record<string, unknown>
 ): Promise<AuthSession> {
-  const { data: profileRow } = await client
-    .from("profiles")
-    .select("id, email, full_name, role")
-    .eq("id", userId)
-    .maybeSingle();
+  const hintRole = metadata?.role;
+  const shouldCheckFreelancer = hintRole !== "client";
 
+  const [profileRes, fpRes] = await Promise.all([
+    client
+      .from("profiles")
+      .select("id, email, full_name, role")
+      .eq("id", userId)
+      .maybeSingle(),
+    shouldCheckFreelancer
+      ? client
+          .from("freelancer_profiles")
+          .select("status")
+          .eq("user_id", userId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+
+  const profileRow = profileRes.data;
   const rawRole = profileRow?.role ?? metadata?.role;
   const authoritativeRole: UserRole =
-    rawRole === "freelancer" || rawRole === "developer" ? "freelancer" : "client";
+    profileRow?.role === "admin"
+      ? "admin"
+      : rawRole === "freelancer" || rawRole === "developer"
+        ? "freelancer"
+        : "client";
 
   const displayName =
     (profileRow?.full_name as string | undefined) ||
@@ -65,25 +127,65 @@ async function resolveAuthoritativeProfile(
       typeof metadata?.company_or_title === "string"
         ? metadata.company_or_title
         : null;
-    await client.from("profiles").upsert({
+    void client.from("profiles").upsert({
       id: userId,
       email: fallbackEmail,
       full_name: displayName,
-      role: authoritativeRole,
+      role: authoritativeRole === "admin" ? "client" : authoritativeRole,
       company: authoritativeRole === "client" ? companyOrTitle : null,
       professional_title: authoritativeRole === "freelancer" ? companyOrTitle : null,
-      onboarded: true,
+      onboarded: authoritativeRole === "client",
       is_demo: false,
     });
   }
 
-  return {
+  let freelancerStatus: FreelancerProfileStatus | undefined;
+  if (authoritativeRole === "freelancer") {
+    freelancerStatus =
+      (fpRes.data?.status as FreelancerProfileStatus | undefined) || "draft";
+  }
+
+  const session: AuthSession = {
     mode: "supabase",
     role: authoritativeRole,
     userId,
     email: (profileRow?.email as string | undefined) || fallbackEmail,
     displayName,
     isDemo: false,
+    freelancerStatus,
+  };
+  writeCachedSession(session);
+  return session;
+}
+
+/**
+ * Reads local Supabase Auth session immediately (~2ms, zero network wait)
+ * combined with cached profile metadata so workspaces render without delay.
+ */
+export async function supabaseGetFastCachedSession(): Promise<AuthSession | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+
+  const { data, error } = await client.auth.getSession();
+  if (error || !data.session?.user) return null;
+
+  const user = data.session.user;
+  const cached = readCachedSession(user.id);
+  if (cached) return cached;
+
+  const meta = user.user_metadata || {};
+  const rawRole = meta.role;
+  const role: UserRole =
+    rawRole === "freelancer" || rawRole === "developer" ? "freelancer" : "client";
+
+  return {
+    mode: "supabase",
+    role,
+    userId: user.id,
+    email: user.email || "",
+    displayName: (meta.full_name as string | undefined) || user.email?.split("@")[0] || "User",
+    isDemo: false,
+    freelancerStatus: role === "freelancer" ? "draft" : undefined,
   };
 }
 
@@ -111,7 +213,7 @@ export async function supabaseSignIn(
   if (!client) {
     return {
       error:
-        "Supabase Auth is not configured in this environment. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY, or use the Judging Demo buttons below.",
+        "Supabase Auth is not configured in this environment. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.",
     };
   }
 
@@ -134,21 +236,29 @@ export async function supabaseSignUp(input: {
   email: string;
   password: string;
   fullName: string;
-  role: UserRole;
+  role: "client" | "freelancer";
   companyOrTitle: string;
 }): Promise<AuthResult> {
   const client = getSupabaseClient();
   if (!client) {
     return {
       error:
-        "Supabase Auth is not configured in this environment. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY, or explore using the Judging Demo buttons below.",
+        "Supabase Auth is not configured in this environment. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.",
     };
   }
+
+  const redirectNext =
+    input.role === "freelancer" ? "/freelancer/onboarding" : "/client/dashboard";
+  const emailRedirectTo =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectNext)}`
+      : undefined;
 
   const { data, error } = await client.auth.signUp({
     email: input.email,
     password: input.password,
     options: {
+      emailRedirectTo,
       data: {
         full_name: input.fullName,
         role: input.role,
@@ -170,9 +280,23 @@ export async function supabaseSignUp(input: {
       role: input.role,
       company: input.role === "client" ? input.companyOrTitle : null,
       professional_title: input.role === "freelancer" ? input.companyOrTitle : null,
-      onboarded: true,
+      onboarded: input.role === "client",
       is_demo: false,
     });
+
+    if (input.role === "freelancer") {
+      await client.from("freelancer_profiles").upsert(
+        {
+          user_id: data.user.id,
+          full_name: input.fullName,
+          professional_headline: input.companyOrTitle || "",
+          contact_email: input.email,
+          current_role_title: input.companyOrTitle || null,
+          status: "draft",
+        },
+        { onConflict: "user_id" }
+      );
+    }
 
     const session = await resolveAuthoritativeProfile(
       client,
@@ -199,6 +323,7 @@ export async function supabaseResetPassword(email: string): Promise<{ error?: st
 }
 
 export async function supabaseSignOut(): Promise<void> {
+  clearAllCachedSessions();
   const client = getSupabaseClient();
   if (!client) return;
   await client.auth.signOut();
