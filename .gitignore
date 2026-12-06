@@ -1,0 +1,28 @@
+
+# Dependencies
+node_modules/
+**/node_modules/
+.pnpm-store/
+
+# Next.js
+.next/
+**/.next/
+out/
+**/out/
+
+# Build files
+dist/
+build/
+
+# Environment files
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*

@@ -1,0 +1,29 @@
+<svg width="1200" height="760" viewBox="0 0 1200 760" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1200" height="760" fill="#070C18"/>
+  <rect x="80" y="48" width="1040" height="664" rx="20" fill="#0E1526" stroke="#24324D"/>
+  <text x="128" y="106" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="22" font-weight="700">Design Token System &amp; Component Audit</text>
+  <text x="128" y="134" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="13">Milestone 1 Deliverable — Responsive Token Preview</text>
+  <rect x="128" y="170" width="290" height="210" rx="14" fill="#131E35" stroke="#2D3D5E"/>
+  <text x="152" y="206" fill="#8B9CFF" font-family="system-ui, sans-serif" font-size="13" font-weight="700">SURFACE TOKENS</text>
+  <rect x="152" y="228" width="242" height="36" rx="8" fill="#080D1A" stroke="#24324D"/>
+  <text x="168" y="250" fill="#E2E8F0" font-family="system-ui, sans-serif" font-size="12">bg-canvas #080D1A</text>
+  <rect x="152" y="276" width="242" height="36" rx="8" fill="#111B30" stroke="#24324D"/>
+  <text x="168" y="298" fill="#E2E8F0" font-family="system-ui, sans-serif" font-size="12">surface-elevated #111B30</text>
+  <rect x="152" y="324" width="242" height="36" rx="8" fill="#1E293B"/>
+  <text x="168" y="346" fill="#8B9CFF" font-family="system-ui, sans-serif" font-size="12">accent-primary #8B9CFF</text>
+
+  <rect x="448" y="170" width="624" height="490" rx="14" fill="#131E35" stroke="#2D3D5E"/>
+  <text x="476" y="206" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="15" font-weight="600">Interactive Button &amp; Status Matrix</text>
+  <rect x="476" y="236" width="144" height="40" rx="10" fill="#8B9CFF"/>
+  <text x="514" y="261" fill="#080D1A" font-family="system-ui, sans-serif" font-size="13" font-weight="700">Primary CTA</text>
+  <rect x="638" y="236" width="144" height="40" rx="10" fill="#1E293B" stroke="#334155"/>
+  <text x="676" y="261" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="13" font-weight="600">Secondary</text>
+  <rect x="800" y="236" width="144" height="40" rx="10" fill="#4C1D95"/>
+  <text x="838" y="261" fill="#E9D5FF" font-family="system-ui, sans-serif" font-size="13" font-weight="600">AI Assist</text>
+
+  <rect x="476" y="308" width="568" height="320" rx="12" fill="#0B1120" stroke="#24324D"/>
+  <text x="504" y="346" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="13">Typography Scale Preview</text>
+  <text x="504" y="392" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="28" font-weight="700">Display Heading — 28px</text>
+  <text x="504" y="432" fill="#E2E8F0" font-family="system-ui, sans-serif" font-size="20" font-weight="600">Section Header — 20px</text>
+  <text x="504" y="470" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="14">Body Copy — 14px / 1.6 line height for long-form technical briefs.</text>
+</svg>
