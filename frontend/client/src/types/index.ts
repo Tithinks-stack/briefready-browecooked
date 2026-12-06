@@ -306,9 +306,78 @@ export interface Project {
 // Unified Dual-Persona Auth & Specialist Profile Extensions (Stage 1)
 // ============================================================================
 
-export type UserRole = "client" | "freelancer";
+export type UserRole = "client" | "freelancer" | "admin";
 
 export type SessionMode = "supabase" | "demo";
+
+export type FreelancerProfileStatus =
+  | "draft"
+  | "pending_review"
+  | "approved"
+  | "rejected"
+  | "suspended";
+
+export type PricingType = "Hourly" | "Fixed Project";
+
+export interface FreelancerOtherLink {
+  id: string;
+  label: string;
+  url: string;
+}
+
+export interface FreelancerProjectScreenshot {
+  id: string;
+  name: string;
+  path: string;
+  url: string;
+}
+
+export interface FreelancerProjectExperience {
+  id: string;
+  title: string;
+  description: string;
+  technologies: string[];
+  role: string;
+  category: string;
+  clientOrOrganization?: string;
+  liveUrl?: string;
+  repositoryUrl?: string;
+  screenshots: FreelancerProjectScreenshot[];
+}
+
+export interface FreelancerOnboardingProfile {
+  userId: string;
+  fullName: string;
+  professionalHeadline: string;
+  avatarUrl?: string;
+  avatarPath?: string;
+  contactEmail: string;
+  shortBio: string;
+  yearsOfExperience: number;
+  currentRoleTitle?: string;
+  skills: string[];
+  skillCategories: string[];
+  resumeUrl?: string;
+  resumePath?: string;
+  resumeFilename?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  linkedinUrl?: string;
+  otherLinks: FreelancerOtherLink[];
+  projects: FreelancerProjectExperience[];
+  pricingType: PricingType;
+  startingRate: number | null;
+  currency: string;
+  status: FreelancerProfileStatus;
+  rejectionReason?: string;
+  suspensionReason?: string;
+  adminNotes?: string;
+  profileCompletion: number;
+  submittedAt?: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  updatedAt?: string;
+}
 
 export interface AuthSession {
   mode: SessionMode;
@@ -317,6 +386,7 @@ export interface AuthSession {
   email: string;
   displayName: string;
   isDemo: boolean;
+  freelancerStatus?: FreelancerProfileStatus;
 }
 
 export interface PortfolioLink {

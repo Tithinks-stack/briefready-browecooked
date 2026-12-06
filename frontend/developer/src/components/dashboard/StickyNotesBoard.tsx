@@ -56,12 +56,14 @@ const NOTE_PALETTES: Record<
   },
 };
 
+const EMPTY_NOTES: StickyNoteItem[] = [];
+
 export function StickyNotesBoard({
   storageKey,
-  initialNotes,
+  initialNotes = EMPTY_NOTES,
 }: {
   storageKey: string;
-  initialNotes: StickyNoteItem[];
+  initialNotes?: StickyNoteItem[];
 }) {
   const [notes, setNotes] = useState<StickyNoteItem[]>(initialNotes);
   const [loadedKey, setLoadedKey] = useState("");
@@ -176,7 +178,12 @@ export function StickyNotesBoard({
         </Button>
       </form>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      {sortedNotes.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-[var(--br-border)] bg-[var(--br-surface)] px-4 py-6 text-center text-xs text-[var(--br-muted)]">
+          No notes yet. Add a quick note above to pin it to your workspace.
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
         {sortedNotes.map((note) => {
           const themeClass = NOTE_PALETTES[note.color][note.style];
           return (
@@ -273,7 +280,8 @@ export function StickyNotesBoard({
             </motion.div>
           );
         })}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

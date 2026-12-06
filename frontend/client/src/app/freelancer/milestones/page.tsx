@@ -43,10 +43,7 @@ export default function FreelancerMilestonesPage() {
   const { notify } = useMidnightToast();
 
   const projectsWithMilestones = projects.filter((p) => p.milestones.length > 0);
-  const defaultProject =
-    projects.find((p) => p.id === "proj-northstar") ||
-    projectsWithMilestones[0] ||
-    projects[0];
+  const defaultProject = projectsWithMilestones[0] || projects[0];
 
   const [selectedProjectId, setSelectedProjectId] = useState(defaultProject?.id || "");
   const [attachModalOpen, setAttachModalOpen] = useState(false);

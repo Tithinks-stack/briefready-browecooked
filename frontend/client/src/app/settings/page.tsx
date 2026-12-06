@@ -358,7 +358,7 @@ export default function SettingsPage() {
               <CardHeader>
                 <CardTitle>Password Management</CardTitle>
                 <CardDescription>
-                  Update your client portal password (mocked locally in prototype mode).
+                  Update your BriefReady account password.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -397,9 +397,9 @@ export default function SettingsPage() {
 
             <Card className="border-[#FB7185]/25">
               <CardHeader>
-                <CardTitle>Session &amp; Prototype Controls</CardTitle>
+                <CardTitle>Session &amp; Cache Controls</CardTitle>
                 <CardDescription>
-                  Reset mock prototype data or sign out to test the authentication screens.
+                  Clear local browser cache or sign out of your Client Portal session.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-wrap items-center gap-3">
@@ -409,14 +409,14 @@ export default function SettingsPage() {
                   onClick={() => {
                     resetDemoWorkspace();
                     notify({
-                      title: "Demo workspace reset",
-                      description: "Restored initial projects, annotations, and notifications.",
+                      title: "Local cache cleared",
+                      description: "Reloaded clean workspace state.",
                       variant: "success",
                     });
                   }}
                 >
                   <RotateCcw className="h-4 w-4" />
-                  <span>Reset Demo Data</span>
+                  <span>Clear Local Cache</span>
                 </Button>
 
                 <Button

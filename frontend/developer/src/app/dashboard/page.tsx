@@ -11,7 +11,6 @@ import {
   FileText,
   FolderKanban,
   MailCheck,
-  Sparkles,
   Star,
 } from "lucide-react";
 import { DeveloperAppShell } from "@/components/layout/DeveloperAppShell";
@@ -27,14 +26,11 @@ import {
   StatusDonutChart,
 } from "@/components/dashboard/AnalyticsCharts";
 import { MiniKanbanBoard } from "@/components/dashboard/MiniKanbanBoard";
-import {
-  StickyNoteItem,
-  StickyNotesBoard,
-} from "@/components/dashboard/StickyNotesBoard";
+import { StickyNotesBoard } from "@/components/dashboard/StickyNotesBoard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useDeveloperStore } from "@/hooks/useDeveloperStore";
-import { formatShortDate, getInitials } from "@/lib/utils";
+import { formatShortDate, getGreeting, getInitials } from "@/lib/utils";
 
 const DEFAULT_DEV_WIDGETS: WidgetLayoutConfig[] = [
   {
@@ -47,7 +43,7 @@ const DEFAULT_DEV_WIDGETS: WidgetLayoutConfig[] = [
   {
     id: "workload",
     title: "Workload Visualization",
-    subtitle: "Tasks completed, pending & urgent deadlines (demo data)",
+    subtitle: "Tasks completed, pending & urgent deadlines",
     visible: true,
     span: 1,
   },
@@ -61,14 +57,14 @@ const DEFAULT_DEV_WIDGETS: WidgetLayoutConfig[] = [
   {
     id: "kanban",
     title: "Sprint Task Board",
-    subtitle: "Drag tasks or click arrows to move columns",
+    subtitle: "Add tasks, drag across columns, or advance status",
     visible: true,
     span: 2,
   },
   {
     id: "velocity",
     title: "Milestone Velocity",
-    subtitle: "Weekly delivery progress (demo data)",
+    subtitle: "Project completion progress",
     visible: true,
     span: 1,
   },
@@ -89,45 +85,9 @@ const DEFAULT_DEV_WIDGETS: WidgetLayoutConfig[] = [
   {
     id: "team-activity",
     title: "Team Activity",
-    subtitle: "Recent updates across your specialists",
+    subtitle: "Recent updates across your workspace",
     visible: true,
     span: 1,
-  },
-];
-
-const INITIAL_DEV_NOTES: StickyNoteItem[] = [
-  {
-    id: "dn-1",
-    text: "Fix navbar responsiveness.",
-    color: "lavender",
-    style: "pastel",
-    pinned: true,
-    rotation: -1.3,
-  },
-  {
-    id: "dn-2",
-    text: "Review client feedback.",
-    color: "amber",
-    style: "glass",
-    pinned: false,
-    reminderDate: "2026-12-06",
-    rotation: 1.0,
-  },
-  {
-    id: "dn-3",
-    text: "Prepare preview for milestone 2.",
-    color: "mint",
-    style: "pastel",
-    pinned: false,
-    rotation: -0.8,
-  },
-  {
-    id: "dn-4",
-    text: "Ask backend teammate about API.",
-    color: "sky",
-    style: "paper",
-    pinned: false,
-    rotation: 1.4,
   },
 ];
 
@@ -135,12 +95,17 @@ export default function DeveloperDashboardPage() {
   const { profile, invitations, proposals, projects, activityLog } =
     useDeveloperStore();
   const userKey = (profile.contactEmail || profile.id || "dev").toLowerCase();
-  const layoutStorageKey = `briefready_dev_layout_${userKey}`;
-  const notesStorageKey = `briefready_dev_notes_${userKey}`;
-  const kanbanStorageKey = `briefready_dev_kanban_${userKey}`;
+  const layoutStorageKey = `briefready_dev_layout_v2_${userKey}`;
+  const notesStorageKey = `briefready_dev_notes_v2_${userKey}`;
+  const kanbanStorageKey = `briefready_dev_kanban_v2_${userKey}`;
 
   const [widgets, setWidgets] = useState<WidgetLayoutConfig[]>(DEFAULT_DEV_WIDGETS);
   const [loadedLayoutKey, setLoadedLayoutKey] = useState("");
+
+  const displayName =
+    profile.fullName?.trim() ||
+    profile.contactEmail?.split("@")[0] ||
+    "Specialist";
 
   useEffect(() => {
     try {
@@ -178,7 +143,7 @@ export default function DeveloperDashboardPage() {
       ? Math.round(
           (profile.projectsFinishedAllApproved / profile.projectsAccepted) * 100
         )
-      : 100;
+      : 0;
 
   const workloadData = projects.map((p) => ({
     project: p.title.split(" ")[0],
@@ -196,12 +161,12 @@ export default function DeveloperDashboardPage() {
   const statusDonutData = [
     {
       name: "Active",
-      value: projects.filter((p) => p.status === "Active").length || 1,
+      value: projects.filter((p) => p.status === "Active").length,
       color: "var(--br-chart-1)",
     },
     {
       name: "Awaiting Signoff",
-      value: projects.filter((p) => p.status === "Awaiting Client Approval").length || 1,
+      value: projects.filter((p) => p.status === "Awaiting Client Approval").length,
       color: "var(--br-chart-4)",
     },
     {
@@ -210,14 +175,16 @@ export default function DeveloperDashboardPage() {
       color: "var(--br-chart-3)",
     },
   ];
+  const hasDonutData = statusDonutData.some((d) => d.value > 0);
 
-  const velocityData = [
-    { week: "W1", progress: 30 },
-    { week: "W2", progress: 48 },
-    { week: "W3", progress: 61 },
-    { week: "W4", progress: 78 },
-    { week: "W5", progress: 88 },
-  ];
+  const velocityData = projects.map((p, idx) => {
+    const total = p.milestones.length;
+    const approved = p.milestones.filter((m) => m.status === "Approved").length;
+    return {
+      week: p.title.split(" ")[0] || `P${idx + 1}`,
+      progress: total > 0 ? Math.round((approved / total) * 100) : 0,
+    };
+  });
 
   const todayFormatted = new Date().toLocaleDateString("en-US", {
     weekday: "short",
@@ -244,6 +211,13 @@ export default function DeveloperDashboardPage() {
       return copy;
     });
   };
+
+  const renderEmptyStateBox = (title: string, subtitle: string) => (
+    <div className="flex h-44 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--br-border)] bg-[var(--br-surface)] px-4 text-center">
+      <p className="text-xs font-medium text-[var(--br-text)]">{title}</p>
+      <p className="mt-1 text-[11px] text-[var(--br-muted)]">{subtitle}</p>
+    </div>
+  );
 
   const renderWidgetBody = (id: string) => {
     switch (id) {
@@ -326,12 +300,24 @@ export default function DeveloperDashboardPage() {
         );
 
       case "workload":
-        return <StackedWorkloadChart data={workloadData} />;
+        return workloadData.length > 0
+          ? <StackedWorkloadChart data={workloadData} />
+          : renderEmptyStateBox(
+              "No active workload yet",
+              "Accept a project to track milestone deliverable workload."
+            );
 
       case "performance":
         return (
           <div className="space-y-4">
-            <StatusDonutChart data={statusDonutData} />
+            {hasDonutData ? (
+              <StatusDonutChart data={statusDonutData} />
+            ) : (
+              renderEmptyStateBox(
+                "No project metrics yet",
+                "Project status breakdown will populate as you start work."
+              )
+            )}
             <div
               style={{
                 borderColor: "var(--br-border)",
@@ -354,10 +340,20 @@ export default function DeveloperDashboardPage() {
         return <MiniKanbanBoard storageKey={kanbanStorageKey} />;
 
       case "velocity":
-        return <ProgressTrendLineChart data={velocityData} />;
+        return velocityData.length > 0
+          ? <ProgressTrendLineChart data={velocityData} />
+          : renderEmptyStateBox(
+              "No milestone velocity yet",
+              "Completed milestones will appear on this trajectory chart."
+            );
 
       case "deadlines":
-        return (
+        return upcomingMilestones.length === 0 ? (
+          renderEmptyStateBox(
+            "No upcoming deadlines",
+            "Active project milestones and due dates will appear here."
+          )
+        ) : (
           <div className="space-y-2.5">
             {upcomingMilestones.map((ms) => {
               const urgent = ms.status === "In review";
@@ -398,15 +394,15 @@ export default function DeveloperDashboardPage() {
         );
 
       case "notes":
-        return (
-          <StickyNotesBoard
-            storageKey={notesStorageKey}
-            initialNotes={INITIAL_DEV_NOTES}
-          />
-        );
+        return <StickyNotesBoard storageKey={notesStorageKey} />;
 
       case "team-activity":
-        return (
+        return activityLog.length === 0 ? (
+          renderEmptyStateBox(
+            "No recent activity",
+            "Workspace events will appear here as you collaborate."
+          )
+        ) : (
           <div className="space-y-2.5">
             {activityLog.slice(0, 4).map((act) => (
               <div
@@ -449,7 +445,7 @@ export default function DeveloperDashboardPage() {
         transition={{ duration: 0.25 }}
         className="space-y-5"
       >
-        {/* Compact Specialist Welcome Header */}
+        {/* Dynamic Profile Welcome Header */}
         <div
           style={{
             borderColor: "var(--br-border)",
@@ -462,27 +458,30 @@ export default function DeveloperDashboardPage() {
             <div
               className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${profile.avatarColor} text-sm font-bold text-[#080D1A] shadow-md`}
             >
-              {getInitials(profile.fullName)}
+              {getInitials(displayName)}
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg sm:text-xl font-bold text-[var(--br-text)]">
-                  Welcome back, {profile.fullName.split(" ")[0]}
+                  {getGreeting()}, {displayName}
                 </h2>
+                <Badge variant="violet" className="text-[10px]">
+                  {displayName}
+                </Badge>
                 <Badge variant="success" className="text-[10px]">
                   <CheckCircle2 className="h-3 w-3" />
                   {profile.availability}
                 </Badge>
-                <Badge variant="violet" className="text-[10px]">
-                  <Sparkles className="h-3 w-3" />
-                  Demo Data
-                </Badge>
               </div>
-              <p className="text-xs text-[var(--br-muted)] flex items-center gap-1.5 mt-0.5">
+              <p className="text-xs text-[var(--br-muted)] flex flex-wrap items-center gap-1.5 mt-0.5">
                 <CalendarDays className="h-3.5 w-3.5 text-[var(--br-accent)]" />
                 <span>{todayFormatted}</span>
-                <span>·</span>
-                <span>{profile.title}</span>
+                {profile.title && (
+                  <>
+                    <span>·</span>
+                    <span>{profile.title}</span>
+                  </>
+                )}
               </p>
             </div>
           </div>

@@ -6,7 +6,10 @@ import {
   generateGroundedProposalDraft,
   verifyProposalFidelity,
 } from "@/services/aiAssistantService";
-import { loadDeveloperWorkspaceSnapshot } from "@/services/developerWorkspaceService";
+import {
+  createEmptyDeveloperProfile,
+  loadDeveloperWorkspaceSnapshot,
+} from "@/services/developerWorkspaceService";
 import {
   AccountRole,
   AnnotationStatus,
@@ -142,7 +145,9 @@ interface DeveloperStoreValue {
   resetDemoWorkspace: () => void;
 }
 
-const STORAGE_KEY = "briefready_developer_prototype_v1";
+const LEGACY_DEV_STORAGE_KEY = "briefready_developer_prototype_v1";
+const SESSION_KEY = "briefready_developer_session_v2";
+const USER_DEV_STORAGE_PREFIX = "briefready_developer_v2_";
 
 const DeveloperStoreContext = createContext<DeveloperStoreValue | null>(null);
 
@@ -150,7 +155,7 @@ export function DeveloperStoreProvider({ children }: { children: React.ReactNode
   const initial = loadDeveloperWorkspaceSnapshot();
 
   const [hydrated, setHydrated] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [profile, setProfile] = useState<FreelancerProfile>(initial.profile);
   const [invitations, setInvitations] = useState<ProjectInvitation[]>(initial.invitations);
   const [proposals, setProposals] = useState<DeveloperProposal[]>(initial.proposals);
@@ -166,24 +171,29 @@ export function DeveloperStoreProvider({ children }: { children: React.ReactNode
     initial.activityLog
   );
 
+  const userKey = (profile.contactEmail || profile.id || "").toLowerCase().trim();
+  const activeStorageKey = userKey ? `${USER_DEV_STORAGE_PREFIX}${userKey}` : null;
+
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (typeof parsed.isAuthenticated === "boolean") {
-          setIsAuthenticated(parsed.isAuthenticated);
+      window.localStorage.removeItem(LEGACY_DEV_STORAGE_KEY);
+      const activeUserKey = window.localStorage.getItem(SESSION_KEY);
+      if (activeUserKey) {
+        const raw = window.localStorage.getItem(`${USER_DEV_STORAGE_PREFIX}${activeUserKey}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          setIsAuthenticated(Boolean(parsed.isAuthenticated));
+          if (parsed.profile) setProfile(parsed.profile);
+          if (Array.isArray(parsed.invitations)) setInvitations(parsed.invitations);
+          if (Array.isArray(parsed.proposals)) setProposals(parsed.proposals);
+          if (Array.isArray(parsed.projects)) setProjects(parsed.projects);
+          if (Array.isArray(parsed.previews)) setPreviews(parsed.previews);
+          if (Array.isArray(parsed.annotations)) setAnnotations(parsed.annotations);
+          if (Array.isArray(parsed.scopeWatch)) setScopeWatch(parsed.scopeWatch);
+          if (Array.isArray(parsed.threads)) setThreads(parsed.threads);
+          if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
+          if (Array.isArray(parsed.activityLog)) setActivityLog(parsed.activityLog);
         }
-        if (parsed.profile) setProfile(parsed.profile);
-        if (Array.isArray(parsed.invitations)) setInvitations(parsed.invitations);
-        if (Array.isArray(parsed.proposals)) setProposals(parsed.proposals);
-        if (Array.isArray(parsed.projects)) setProjects(parsed.projects);
-        if (Array.isArray(parsed.previews)) setPreviews(parsed.previews);
-        if (Array.isArray(parsed.annotations)) setAnnotations(parsed.annotations);
-        if (Array.isArray(parsed.scopeWatch)) setScopeWatch(parsed.scopeWatch);
-        if (Array.isArray(parsed.threads)) setThreads(parsed.threads);
-        if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
-        if (Array.isArray(parsed.activityLog)) setActivityLog(parsed.activityLog);
       }
     } catch {
       // ignore corrupted storage
@@ -193,10 +203,11 @@ export function DeveloperStoreProvider({ children }: { children: React.ReactNode
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !activeStorageKey || !isAuthenticated) return;
     try {
+      window.localStorage.setItem(SESSION_KEY, userKey);
       window.localStorage.setItem(
-        STORAGE_KEY,
+        activeStorageKey,
         JSON.stringify({
           isAuthenticated,
           profile,
@@ -216,6 +227,8 @@ export function DeveloperStoreProvider({ children }: { children: React.ReactNode
     }
   }, [
     hydrated,
+    activeStorageKey,
+    userKey,
     isAuthenticated,
     profile,
     invitations,
@@ -251,12 +264,54 @@ export function DeveloperStoreProvider({ children }: { children: React.ReactNode
   };
 
   const loginFreelancer = (email: string, name?: string) => {
+    const key = email.toLowerCase().trim();
+    const savedRaw =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem(`${USER_DEV_STORAGE_PREFIX}${key}`)
+        : null;
+    if (savedRaw) {
+      try {
+        const parsed = JSON.parse(savedRaw);
+        setIsAuthenticated(true);
+        if (parsed.profile) {
+          setProfile({
+            ...parsed.profile,
+            contactEmail: email,
+            fullName: name || parsed.profile.fullName || email.split("@")[0],
+          });
+        }
+        if (Array.isArray(parsed.invitations)) setInvitations(parsed.invitations);
+        if (Array.isArray(parsed.proposals)) setProposals(parsed.proposals);
+        if (Array.isArray(parsed.projects)) setProjects(parsed.projects);
+        if (Array.isArray(parsed.previews)) setPreviews(parsed.previews);
+        if (Array.isArray(parsed.annotations)) setAnnotations(parsed.annotations);
+        if (Array.isArray(parsed.scopeWatch)) setScopeWatch(parsed.scopeWatch);
+        if (Array.isArray(parsed.threads)) setThreads(parsed.threads);
+        if (Array.isArray(parsed.notifications)) setNotifications(parsed.notifications);
+        if (Array.isArray(parsed.activityLog)) setActivityLog(parsed.activityLog);
+        return;
+      } catch {
+        // fallback to fresh state below
+      }
+    }
+
     setIsAuthenticated(true);
-    setProfile((prev) => ({
-      ...prev,
-      contactEmail: email,
-      fullName: name || prev.fullName,
-    }));
+    setProfile(
+      createEmptyDeveloperProfile({
+        id: `dev-${Date.now()}`,
+        contactEmail: email,
+        fullName: name?.trim() || email.split("@")[0],
+      })
+    );
+    setInvitations([]);
+    setProposals([]);
+    setProjects([]);
+    setPreviews([]);
+    setAnnotations([]);
+    setScopeWatch([]);
+    setThreads([]);
+    setNotifications([]);
+    setActivityLog([]);
   };
 
   const registerFreelancer = (data: {
@@ -265,15 +320,26 @@ export function DeveloperStoreProvider({ children }: { children: React.ReactNode
     title: string;
   }) => {
     setIsAuthenticated(true);
-    setProfile((prev) => ({
-      ...prev,
-      fullName: data.fullName,
-      contactEmail: data.email,
-      title: data.title,
-      emailVerified: false,
-      onboarded: false,
-      activeRole: "freelancer",
-    }));
+    setProfile(
+      createEmptyDeveloperProfile({
+        id: `dev-${Date.now()}`,
+        fullName: data.fullName,
+        contactEmail: data.email,
+        title: data.title,
+        emailVerified: false,
+        onboarded: false,
+        activeRole: "freelancer",
+      })
+    );
+    setInvitations([]);
+    setProposals([]);
+    setProjects([]);
+    setPreviews([]);
+    setAnnotations([]);
+    setScopeWatch([]);
+    setThreads([]);
+    setNotifications([]);
+    setActivityLog([]);
   };
 
   const verifyEmailMock = () => {
@@ -286,6 +352,11 @@ export function DeveloperStoreProvider({ children }: { children: React.ReactNode
 
   const logoutFreelancer = () => {
     setIsAuthenticated(false);
+    try {
+      window.localStorage.removeItem(SESSION_KEY);
+    } catch {
+      // ignore
+    }
   };
 
   const updateProfile = (patch: Partial<FreelancerProfile>) => {
@@ -975,7 +1046,6 @@ export function DeveloperStoreProvider({ children }: { children: React.ReactNode
 
   const resetDemoWorkspace = () => {
     const fresh = loadDeveloperWorkspaceSnapshot();
-    setProfile(fresh.profile);
     setInvitations(fresh.invitations);
     setProposals(fresh.proposals);
     setProjects(fresh.projects);
@@ -985,9 +1055,11 @@ export function DeveloperStoreProvider({ children }: { children: React.ReactNode
     setThreads(fresh.threads);
     setNotifications(fresh.notifications);
     setActivityLog(fresh.activityLog);
-    setIsAuthenticated(true);
     try {
-      window.localStorage.removeItem(STORAGE_KEY);
+      if (activeStorageKey) {
+        window.localStorage.removeItem(activeStorageKey);
+      }
+      window.localStorage.removeItem(LEGACY_DEV_STORAGE_KEY);
     } catch {
       // ignore
     }

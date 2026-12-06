@@ -98,7 +98,7 @@ export default function FreelancerProjectsPage() {
                           Target {formatShortDate(project.targetEndDate)}
                         </span>
                         <span className="text-[#F4F6FC]">
-                          Client: {project.clientName || "Elena Vance"}
+                          Client: {project.clientName || "Assigned Client"}
                         </span>
                       </div>
                     </div>

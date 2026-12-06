@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
   CheckCircle2,
@@ -19,9 +19,11 @@ import {
   X,
 } from "lucide-react";
 import { cn, getInitials } from "@/lib/utils";
+import { warmRoutes } from "@/lib/routeWarmup";
 import { useClientStore } from "@/hooks/useClientStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { BriefReadyLogo } from "@/components/shared/BriefReadyLogo";
 
 interface NavItem {
   label: string;
@@ -39,9 +41,34 @@ export function ClientSidebar({
   onCloseMobile?: () => void;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { authSession, profile, notifications, conversations, signOutSession } = useClientStore();
 
-  const displayName = authSession?.displayName || profile.name;
+  useEffect(() => {
+    return warmRoutes(
+      router,
+      [
+        "/client/dashboard",
+        "/client/projects",
+        "/projects/new",
+        "/brief-analysis",
+        "/clarifications",
+        "/freelancers",
+        "/client/milestones",
+        "/client/visual-review",
+        "/messages",
+        "/notifications",
+        "/settings",
+      ],
+      { staggerMs: 60, maxConcurrent: 1 }
+    );
+  }, [router]);
+
+  const displayName =
+    profile.name?.trim() ||
+    authSession?.displayName?.trim() ||
+    authSession?.email?.split("@")[0] ||
+    "User";
   const unreadNotifications = notifications.filter((n) => !n.read).length;
   const unreadMessages = conversations.reduce((acc, c) => acc + c.unreadCount, 0);
 
@@ -161,25 +188,11 @@ export function ClientSidebar({
         style={{ borderColor: "var(--br-border)" }}
         className="flex items-center justify-between px-5 pt-5 pb-4 border-b"
       >
-        <Link href="/client/dashboard" className="flex items-center gap-3" onClick={onCloseMobile}>
-          <div
-            style={{
-              background: "linear-gradient(135deg, var(--br-accent), var(--br-accent-2))",
-            }}
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-[#080D1A] shadow-md"
-          >
-            <Sparkles className="h-4.5 w-4.5" strokeWidth={2.2} />
-          </div>
-          <div>
-            <span className="text-base font-bold tracking-tight text-[var(--br-text)]">
-              BriefReady
-            </span>
-            <div>
-              <Badge variant="default" className="mt-0.5 px-2 py-0 text-[10px] uppercase tracking-wider">
-                Client Portal
-              </Badge>
-            </div>
-          </div>
+        <Link href="/client/dashboard" className="flex flex-col items-start gap-1.5" onClick={onCloseMobile}>
+          <BriefReadyLogo className="h-6" />
+          <Badge variant="default" className="px-2 py-0 text-[10px] uppercase tracking-wider">
+            Client Portal
+          </Badge>
         </Link>
         {onCloseMobile && (
           <button
@@ -217,7 +230,7 @@ export function ClientSidebar({
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-semibold text-[var(--br-text)]">{displayName}</p>
             <p className="truncate text-[11px] text-[var(--br-muted)]">
-              {authSession?.isDemo ? "Judging Demo · Client" : profile.company}
+              {profile.company || authSession?.email || "Client Account"}
             </p>
           </div>
           <Button

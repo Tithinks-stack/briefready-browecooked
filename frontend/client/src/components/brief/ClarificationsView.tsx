@@ -28,7 +28,25 @@ export function ClarificationsView({ projectId }: { projectId?: string }) {
   const [filter, setFilter] = useState<"all" | "unanswered" | "answered">("all");
 
   const project = projects.find((p) => p.id === (projectId || selectedId)) || projects[0];
-  if (!project) return null;
+  if (!project) {
+    return (
+      <ClientAppShell
+        title="Clarification Questions"
+        subtitle="Resolve unclear & missing brief items across your projects"
+      >
+        <EmptyState
+          icon={CircleHelp}
+          title="No clarifications pending"
+          description="Create a project brief first so BriefReady can surface any ambiguous or missing items."
+          action={
+            <Button asChild>
+              <Link href="/projects/new">Create Project Brief</Link>
+            </Button>
+          }
+        />
+      </ClientAppShell>
+    );
+  }
 
   const priorityOrder = { high: 0, medium: 1, low: 2 };
   const sortedQuestions = [...project.clarifications].sort(

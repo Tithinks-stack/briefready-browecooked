@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bell,
-  Briefcase,
   CheckCircle2,
   Eye,
   FileText,
@@ -25,6 +24,7 @@ import { cn, getInitials } from "@/lib/utils";
 import { useDeveloperStore } from "@/hooks/useDeveloperStore";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { BriefReadyLogo } from "@/components/shared/BriefReadyLogo";
 
 interface NavItem {
   label: string;
@@ -110,25 +110,11 @@ export function DeveloperSidebar({
         style={{ borderColor: "var(--br-border)" }}
         className="flex items-center justify-between px-5 pt-5 pb-4 border-b"
       >
-        <Link href="/dashboard" className="flex items-center gap-3" onClick={onCloseMobile}>
-          <div
-            style={{
-              background: "linear-gradient(135deg, var(--br-accent), var(--br-accent-2))",
-            }}
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-[#080D1A] shadow-md"
-          >
-            <Briefcase className="h-4.5 w-4.5" strokeWidth={2.2} />
-          </div>
-          <div>
-            <span className="text-base font-bold tracking-tight text-[var(--br-text)]">
-              BriefReady
-            </span>
-            <div>
-              <Badge variant="violet" className="mt-0.5 px-2 py-0 text-[10px] uppercase tracking-wider">
-                Developer Portal
-              </Badge>
-            </div>
-          </div>
+        <Link href="/dashboard" className="flex flex-col items-start gap-1.5" onClick={onCloseMobile}>
+          <BriefReadyLogo className="h-6" />
+          <Badge variant="violet" className="px-2 py-0 text-[10px] uppercase tracking-wider">
+            Developer Portal
+          </Badge>
         </Link>
         {onCloseMobile && (
           <button
@@ -214,11 +200,11 @@ export function DeveloperSidebar({
               profile.avatarColor
             )}
           >
-            {getInitials(profile.fullName)}
+            {getInitials(profile.fullName || profile.contactEmail || "S")}
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-semibold text-[var(--br-text)]">
-              {profile.fullName}
+              {profile.fullName || profile.contactEmail || "Specialist"}
             </p>
             <p className="truncate text-[11px] text-[#10B981] flex items-center gap-1">
               <Sparkles className="h-3 w-3" />

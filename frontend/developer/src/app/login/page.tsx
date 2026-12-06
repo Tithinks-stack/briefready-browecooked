@@ -8,12 +8,9 @@ import { z } from "zod";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
-  Briefcase,
   CheckCircle2,
-  Chrome,
   Lock,
   Mail,
-  ShieldCheck,
   UserRound,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,6 +22,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDeveloperStore } from "@/hooks/useDeveloperStore";
 import { useMidnightToast } from "@/components/ui/toast";
 import { AccountRole } from "@/types";
+import { BriefReadyLogo } from "@/components/shared/BriefReadyLogo";
 
 const loginSchema = z.object({
   email: z.string().email("Enter a valid email address"),
@@ -45,7 +43,6 @@ export default function DeveloperLoginPage() {
     registerFreelancer,
     verifyEmailMock,
     switchRoleMode,
-    emailVerified,
   } = useDeveloperStore();
   const { notify } = useMidnightToast();
 
@@ -60,8 +57,8 @@ export default function DeveloperLoginPage() {
   const loginForm = useForm<z.infer<typeof loginSchema>>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: "marcus.lindqvist@studio-nord.dev",
-      password: "••••••••••••",
+      email: "",
+      password: "",
     },
   });
 
@@ -90,17 +87,6 @@ export default function DeveloperLoginPage() {
     setVerificationPendingEmail(values.email);
   };
 
-  const handleGoogleMock = () => {
-    loginFreelancer("marcus.lindqvist@studio-nord.dev", "Marcus Lindqvist");
-    switchRoleMode(selectedRole);
-    notify({
-      title: "Google OAuth simulated",
-      description: "Ready for Supabase Auth Google provider in production.",
-      variant: "success",
-    });
-    router.push("/dashboard");
-  };
-
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-[#080D1A] midnight-ambient px-4 py-10">
       <motion.div
@@ -110,11 +96,8 @@ export default function DeveloperLoginPage() {
         className="w-full max-w-lg space-y-6"
       >
         <div className="flex flex-col items-center text-center">
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#8B9CFF] to-[#A78BFA] text-[#080D1A] shadow-[0_10px_30px_rgba(139,156,255,0.35)]">
-            <Briefcase className="h-6 w-6" strokeWidth={2.2} />
-          </div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-[#F4F6FC]">BriefReady</h1>
+          <div className="mb-3 flex flex-col items-center gap-2">
+            <BriefReadyLogo className="h-9 sm:h-10" priority />
             <Badge variant="violet">Developer &amp; Specialist Portal</Badge>
           </div>
           <p className="mt-2 text-sm text-[#929DB3]">
@@ -262,31 +245,6 @@ export default function DeveloperLoginPage() {
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </form>
-
-                <div className="grid gap-2 sm:grid-cols-2 pt-1">
-                  <Button type="button" variant="glass" onClick={handleGoogleMock}>
-                    <Chrome className="h-4 w-4 text-[#8B9CFF]" />
-                    <span>Google Sign-In (Supabase)</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      loginFreelancer("marcus.lindqvist@studio-nord.dev", "Marcus Lindqvist");
-                      switchRoleMode("freelancer");
-                      router.push("/dashboard");
-                    }}
-                  >
-                    <ShieldCheck className="h-4 w-4 text-[#34D399]" />
-                    <span>Demo Lead (Marcus)</span>
-                  </Button>
-                </div>
-
-                {emailVerified && (
-                  <p className="text-center text-[11px] text-[#34D399]">
-                    Demo account email pre-verified for immediate access.
-                  </p>
-                )}
               </>
             ) : authTab === "register" ? (
               <form
@@ -300,7 +258,7 @@ export default function DeveloperLoginPage() {
                       <UserRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#929DB3]" />
                       <Input
                         id="reg-name"
-                        placeholder="Marcus Lindqvist"
+                        placeholder="Enter your full name"
                         className="pl-10"
                         {...registerForm.register("fullName")}
                       />
@@ -386,7 +344,7 @@ export default function DeveloperLoginPage() {
                     type="email"
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
-                    placeholder="marcus@studio-nord.dev"
+                    placeholder="you@domain.com"
                     required
                   />
                 </div>

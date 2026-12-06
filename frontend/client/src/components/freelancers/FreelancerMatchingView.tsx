@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -94,7 +95,29 @@ export function FreelancerMatchingView({ projectId }: { projectId?: string }) {
     );
   };
 
-  if (!project) return null;
+  if (!project) {
+    return (
+      <ClientAppShell
+        title="Specialist Shortlist"
+        subtitle="Match admin-approved specialists to your project briefs"
+      >
+        <EmptyState
+          icon={ShieldCheck}
+          title="Create a project brief to shortlist specialists"
+          description={
+            freelancers.length > 0
+              ? `${freelancers.length} approved specialist(s) are available once you create a project brief.`
+              : "No projects or approved specialists available yet. Create a project brief to get started."
+          }
+          action={
+            <Button asChild>
+              <Link href="/projects/new">Create Project Brief</Link>
+            </Button>
+          }
+        />
+      </ClientAppShell>
+    );
+  }
 
   return (
     <ClientAppShell

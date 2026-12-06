@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -15,17 +15,17 @@ import {
   CheckCircle2,
   Lock,
   Mail,
-  ShieldCheck,
-  Sparkles,
   UserRound,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BriefReadyLogo } from "@/components/shared/BriefReadyLogo";
 import { useUnifiedWorkspace } from "@/hooks/useClientStore";
 import { supabaseSignUp } from "@/services/supabaseClient";
 import { useMidnightToast } from "@/components/ui/toast";
+import { warmRoutes } from "@/lib/routeWarmup";
 import { UserRole } from "@/types";
 
 const registerSchema = z
@@ -53,9 +53,17 @@ function UnifiedRegisterContent() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [needsConfirmation, setNeedsConfirmation] = useState(false);
 
-  const { supabaseConfigured, setAuthenticatedSession, enterDemoSession } =
+  const { supabaseConfigured, setAuthenticatedSession } =
     useUnifiedWorkspace();
   const { notify } = useMidnightToast();
+
+  useEffect(() => {
+    return warmRoutes(
+      router,
+      ["/client/dashboard", "/freelancer/onboarding", "/login"],
+      { staggerMs: 80, maxConcurrent: 2 }
+    );
+  }, [router]);
 
   const {
     register,
@@ -73,7 +81,7 @@ function UnifiedRegisterContent() {
       email: values.email,
       password: values.password,
       fullName: values.fullName,
-      role: selectedRole,
+      role: selectedRole === "freelancer" ? "freelancer" : "client",
       companyOrTitle: values.companyOrTitle,
     });
 
@@ -91,12 +99,15 @@ function UnifiedRegisterContent() {
       setAuthenticatedSession(result.session);
       notify({
         title: `${isClient ? "Client" : "Freelancer"} account created`,
-        description: "Redirecting to your workspace.",
+        description:
+          result.session.role === "freelancer"
+            ? "Complete your freelancer profile to submit for review."
+            : "Redirecting to your workspace.",
         variant: "success",
       });
       router.push(
         result.session.role === "freelancer"
-          ? "/freelancer/dashboard"
+          ? "/freelancer/onboarding"
           : "/client/dashboard"
       );
     }
@@ -113,15 +124,7 @@ function UnifiedRegisterContent() {
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to Entry Page</span>
           </Link>
-          <div
-            style={{
-              background:
-                "linear-gradient(135deg, var(--br-accent), var(--br-accent-2))",
-            }}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl text-[#080D1A]"
-          >
-            <Sparkles className="h-5 w-5" strokeWidth={2.2} />
-          </div>
+          <BriefReadyLogo className="h-9 sm:h-10" priority />
           <h1 className="text-2xl font-bold tracking-tight text-[var(--br-text)]">
             {isClient ? "Sign up as Client" : "Sign up as Freelancer"}
           </h1>
@@ -225,7 +228,7 @@ function UnifiedRegisterContent() {
                         <UserRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--br-muted)]" />
                         <Input
                           id="fullName"
-                          placeholder={isClient ? "Elena Vance" : "Marcus Lindqvist"}
+                          placeholder="Enter your full name"
                           className="pl-10"
                           {...register("fullName")}
                         />
@@ -248,7 +251,7 @@ function UnifiedRegisterContent() {
                         <Input
                           id="companyOrTitle"
                           placeholder={
-                            isClient ? "Meridian Labs" : "Principal Frontend Engineer"
+                            isClient ? "Your company name" : "Your professional title"
                           }
                           className="pl-10"
                           {...register("companyOrTitle")}
@@ -334,33 +337,6 @@ function UnifiedRegisterContent() {
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </form>
-
-                <div className="relative flex items-center py-1">
-                  <div className="flex-grow border-t border-[var(--br-border)]" />
-                  <span className="mx-3 text-[11px] text-[var(--br-muted)]">
-                    Or Explore Judging Demo
-                  </span>
-                  <div className="flex-grow border-t border-[var(--br-border)]" />
-                </div>
-
-                <Button
-                  type="button"
-                  variant="glass"
-                  className="w-full"
-                  onClick={() => {
-                    enterDemoSession(selectedRole);
-                    router.push(
-                      selectedRole === "client"
-                        ? "/client/dashboard"
-                        : "/freelancer/dashboard"
-                    );
-                  }}
-                >
-                  <ShieldCheck className="h-4 w-4 text-[#34D399]" />
-                  <span>
-                    Explore Demo as {isClient ? "Client" : "Freelancer"} (For Judging)
-                  </span>
-                </Button>
               </>
             )}
 

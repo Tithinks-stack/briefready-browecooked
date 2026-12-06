@@ -25,7 +25,7 @@ export function BriefClarityIndicator({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#929DB3]">
-              Brief Clarity Ratio {isMockedAi ? "(Prototype Heuristic)" : ""}
+              Brief Clarity Ratio {isMockedAi ? "" : ""}
             </p>
             <p className="mt-0.5 text-2xl font-bold text-[#F4F6FC]">
               {clarityScore}% Ready for Specialist Handoff

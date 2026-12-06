@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ArrowRight, CalendarDays } from "lucide-react";
+import { ArrowRight, CalendarDays, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn, getInitials } from "@/lib/utils";
 
 export type KanbanColumnId = "todo" | "in_progress" | "in_review" | "completed";
@@ -24,58 +26,13 @@ const COLUMNS: { id: KanbanColumnId; label: string; dotColor: string }[] = [
   { id: "completed", label: "Completed", dotColor: "#34D399" },
 ];
 
-const INITIAL_TASKS: KanbanTaskItem[] = [
-  {
-    id: "kt-1",
-    title: "Wire SLA urgent pill scroll",
-    project: "Northstar v2",
-    dueDate: "Dec 06",
-    priority: "High",
-    assignee: "Marcus L.",
-    column: "in_review",
-  },
-  {
-    id: "kt-2",
-    title: "EUR/USD chart hover tooltip",
-    project: "Northstar v2",
-    dueDate: "Dec 07",
-    priority: "High",
-    assignee: "Elena R.",
-    column: "in_progress",
-  },
-  {
-    id: "kt-3",
-    title: "Okta SAML metadata check",
-    project: "HelioHealth",
-    dueDate: "Dec 09",
-    priority: "Medium",
-    assignee: "Marcus L.",
-    column: "todo",
-  },
-  {
-    id: "kt-4",
-    title: "CSV audit stream schema",
-    project: "Northstar v2",
-    dueDate: "Dec 12",
-    priority: "Low",
-    assignee: "Tariq M.",
-    column: "todo",
-  },
-  {
-    id: "kt-5",
-    title: "Ledger filter contrast QA",
-    project: "Northstar v2",
-    dueDate: "Dec 04",
-    priority: "Medium",
-    assignee: "Sofia C.",
-    column: "completed",
-  },
-];
+const INITIAL_TASKS: KanbanTaskItem[] = [];
 
 export function MiniKanbanBoard({ storageKey }: { storageKey: string }) {
   const [tasks, setTasks] = useState<KanbanTaskItem[]>(INITIAL_TASKS);
   const [loadedKey, setLoadedKey] = useState("");
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
+  const [newTitle, setNewTitle] = useState("");
 
   useEffect(() => {
     try {
@@ -110,8 +67,42 @@ export function MiniKanbanBoard({ storageKey }: { storageKey: string }) {
     moveTask(task.id, next);
   };
 
+  const handleAddTask = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTitle.trim()) return;
+    const item: KanbanTaskItem = {
+      id: `kt-${Date.now()}`,
+      title: newTitle.trim(),
+      project: "Workspace",
+      dueDate: new Date().toLocaleDateString("en-US", { month: "short", day: "2-digit" }),
+      priority: "Medium",
+      assignee: "Me",
+      column: "todo",
+    };
+    setTasks((prev) => [item, ...prev]);
+    setNewTitle("");
+  };
+
+  const removeTask = (taskId: string) => {
+    setTasks((prev) => prev.filter((t) => t.id !== taskId));
+  };
+
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="space-y-3">
+      <form onSubmit={handleAddTask} className="flex items-center gap-2">
+        <Input
+          value={newTitle}
+          onChange={(e) => setNewTitle(e.target.value)}
+          placeholder="Add a sprint task to To Do..."
+          className="h-9 flex-1 text-xs"
+        />
+        <Button type="submit" size="sm" className="h-9" disabled={!newTitle.trim()}>
+          <Plus className="h-3.5 w-3.5" />
+          <span>Add Task</span>
+        </Button>
+      </form>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {COLUMNS.map((col) => {
         const colTasks = tasks.filter((t) => t.column === col.id);
         return (
@@ -159,15 +150,26 @@ export function MiniKanbanBoard({ storageKey }: { storageKey: string }) {
                     <p className="font-semibold text-[var(--br-text)] leading-snug">
                       {task.title}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => cycleNext(task)}
-                      title="Advance column"
-                      aria-label={`Move ${task.title} to next stage`}
-                      className="rounded-md p-1 text-[var(--br-muted)] hover:bg-[var(--br-accent-soft)] hover:text-[var(--br-accent)] shrink-0"
-                    >
-                      <ArrowRight className="h-3 w-3" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => cycleNext(task)}
+                        title="Advance column"
+                        aria-label={`Move ${task.title} to next stage`}
+                        className="rounded-md p-1 text-[var(--br-muted)] hover:bg-[var(--br-accent-soft)] hover:text-[var(--br-accent)]"
+                      >
+                        <ArrowRight className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeTask(task.id)}
+                        title="Delete task"
+                        aria-label={`Delete ${task.title}`}
+                        className="rounded-md p-1 text-[var(--br-muted)] hover:bg-[#FB7185]/15 hover:text-[#FB7185]"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-1 text-[10px] text-[var(--br-muted)]">
@@ -206,6 +208,7 @@ export function MiniKanbanBoard({ storageKey }: { storageKey: string }) {
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

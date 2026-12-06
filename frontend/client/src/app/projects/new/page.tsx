@@ -219,13 +219,13 @@ export default function CreateProjectWizardPage() {
               {step === 2 &&
                 "Describe what you need in plain language. BriefReady extracts exact quotes from this text as Confirmed requirements."}
               {step === 3 &&
-                "Attach reference URLs, brand decks, wireframes, or spec files (mocked upload in prototype)."}
+                "Attach reference URLs, brand decks, wireframes, or spec files."}
               {step === 4 &&
                 "Specify concrete deliverables and any technical constraints specialists must respect."}
               {step === 5 &&
                 "Set expected start/target dates and milestone signoff cadence."}
               {step === 6 &&
-                "Review your complete brief before running the mocked AI Brief Analysis."}
+                "Review your complete brief before running the AI Brief Analysis."}
             </CardDescription>
           </CardHeader>
 
@@ -253,7 +253,7 @@ export default function CreateProjectWizardPage() {
                         id="proj-title"
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
-                        placeholder="e.g., Meridian Investor Data Room Portal"
+                        placeholder="e.g., Customer Onboarding & Billing Portal"
                       />
                     </div>
                     <div className="space-y-2">

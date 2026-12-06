@@ -49,15 +49,13 @@ export default function ClientOnboardingPage() {
   } = useForm<OnboardingValues>({
     resolver: zodResolver(onboardingSchema),
     defaultValues: {
-      role: profile.role || "VP of Product",
-      industry: profile.industry || "B2B SaaS & FinTech",
-      teamSize: profile.teamSize || "25–60 employees",
-      timezone: profile.timezone || "America/New_York (EST)",
+      role: profile.role === "Client" ? "" : profile.role || "",
+      industry: profile.industry || "",
+      teamSize: profile.teamSize || "",
+      timezone: profile.timezone === "UTC" ? "" : profile.timezone || "",
       preferredCadence:
-        profile.preferredCadence || "Twice-weekly async updates + Friday milestone review",
-      bio:
-        profile.bio ||
-        "Shipping client-facing web products with clear specifications and visual milestone signoffs.",
+        profile.preferredCadence || "Weekly milestone review",
+      bio: profile.bio || "",
     },
   });
 
