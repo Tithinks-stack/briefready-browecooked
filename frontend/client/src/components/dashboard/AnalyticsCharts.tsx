@@ -157,3 +157,45 @@ export function ProgressTrendLineChart({
     </div>
   );
 }
+
+export function ProjectProgressBarChart({
+  data,
+}: {
+  data: { name: string; progress: number; hours: number }[];
+}) {
+  return (
+    <div className="h-48 w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} barGap={4}>
+          <CartesianGrid stroke="var(--br-border)" strokeDasharray="3 3" vertical={false} />
+          <XAxis
+            dataKey="name"
+            tick={{ fill: "var(--br-muted)", fontSize: 11 }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <YAxis
+            domain={[0, 100]}
+            tick={{ fill: "var(--br-muted)", fontSize: 11 }}
+            axisLine={false}
+            tickLine={false}
+            width={28}
+          />
+          <Tooltip contentStyle={tooltipStyle} />
+          <Bar
+            dataKey="progress"
+            name="Live Progress %"
+            fill="var(--br-chart-3)"
+            radius={[6, 6, 0, 0]}
+          />
+          <Bar
+            dataKey="hours"
+            name="Hours Logged"
+            fill="var(--br-chart-2)"
+            radius={[6, 6, 0, 0]}
+          />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}

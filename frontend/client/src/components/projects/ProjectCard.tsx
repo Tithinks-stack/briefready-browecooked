@@ -2,10 +2,11 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowUpRight, CalendarDays, CheckCircle2, Eye, Sparkles, Users } from "lucide-react";
+import { ArrowUpRight, CalendarDays, CheckCircle2, Clock, Sparkles, Users, XCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { ProjectStatusBadge } from "@/components/shared/ProjectStatusBadge";
+import { computeProjectLiveProgress } from "@/lib/projectMetrics";
 import { formatShortDate } from "@/lib/utils";
 import { Project } from "@/types";
 
@@ -18,9 +19,11 @@ export function ProjectCard({ project }: ProjectCardProps) {
   const approvedMilestones = project.milestones.filter(
     (m) => m.status === "Approved"
   ).length;
-  const progressPct = totalMilestones
-    ? Math.round((approvedMilestones / totalMilestones) * 100)
-    : project.clarityScore;
+  const liveProgress = computeProjectLiveProgress(project);
+  const progressPct =
+    totalMilestones > 0 || project.appointmentStatus === "approved"
+      ? liveProgress
+      : project.clarityScore;
 
   const pendingScope = project.scopeChangeRequests.filter(
     (r) => r.status === "pending"
@@ -68,8 +71,8 @@ export function ProjectCard({ project }: ProjectCardProps) {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-[#929DB3]">
-                  {totalMilestones > 0
-                    ? `Milestones (${approvedMilestones}/${totalMilestones} approved)`
+                  {totalMilestones > 0 || project.appointmentStatus === "approved"
+                    ? `Live Progress (${approvedMilestones}/${totalMilestones} milestones)`
                     : "Brief Clarity Score"}
                 </span>
                 <span className="font-semibold text-[#F4F6FC]">{progressPct}%</span>
@@ -85,14 +88,26 @@ export function ProjectCard({ project }: ProjectCardProps) {
 
               {project.teamRoster.length > 0 ? (
                 <span className="inline-flex items-center gap-1.5 text-[#F4F6FC]">
-                  <Users className="h-3.5 w-3.5 text-[#34D399]" />
+                  {project.appointmentStatus === "approved" ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#34D399]" />
+                  ) : project.appointmentStatus === "declined" ? (
+                    <XCircle className="h-3.5 w-3.5 text-[#FB7185]" />
+                  ) : (
+                    <Clock className="h-3.5 w-3.5 text-[#FBBF24]" />
+                  )}
                   {project.teamRoster[0].name}
+                  {project.appointmentStatus === "pending_freelancer_approval"
+                    ? " (Pending)"
+                    : project.appointmentStatus === "approved"
+                      ? " (Approved)"
+                      : ""}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 text-[#A78BFA]">
                   {project.status === "matching" ? (
                     <>
-                      <Users className="h-3.5 w-3.5" /> 5 Shortlisted
+                      <Users className="h-3.5 w-3.5" />{" "}
+                      {project.shortlistedFreelancerIds.length} Shortlisted
                     </>
                   ) : (
                     <>

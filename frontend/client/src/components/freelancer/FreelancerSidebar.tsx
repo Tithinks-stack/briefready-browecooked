@@ -9,6 +9,7 @@ import {
   FolderKanban,
   LayoutDashboard,
   LogOut,
+  MessageSquare,
   UserRound,
   X,
 } from "lucide-react";
@@ -35,8 +36,14 @@ export function FreelancerSidebar({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { authSession, freelancerProfile, projects, annotations, signOutSession } =
-    useUnifiedWorkspace();
+  const {
+    authSession,
+    freelancerProfile,
+    projects,
+    annotations,
+    conversations,
+    signOutSession,
+  } = useUnifiedWorkspace();
 
   useEffect(() => {
     return warmRoutes(
@@ -46,6 +53,7 @@ export function FreelancerSidebar({
         "/freelancer/projects",
         "/freelancer/milestones",
         "/freelancer/reviews",
+        "/freelancer/messages",
         "/freelancer/onboarding",
       ],
       { staggerMs: 60, maxConcurrent: 1 }
@@ -59,7 +67,11 @@ export function FreelancerSidebar({
     "Freelancer";
   const openAnnotationsCount = annotations.filter((a) => a.status !== "Resolved").length;
   const activeProjectsCount = projects.filter(
-    (p) => p.status === "in_progress" || p.status === "awaiting_approval"
+    (p) =>
+      p.appointmentStatus === "pending_freelancer_approval" ||
+      p.appointmentStatus === "approved" ||
+      p.status === "in_progress" ||
+      p.status === "awaiting_approval"
   ).length;
 
   const primaryNav: NavItem[] = [
@@ -76,6 +88,12 @@ export function FreelancerSidebar({
       href: "/freelancer/reviews",
       icon: Eye,
       badgeCount: openAnnotationsCount,
+    },
+    {
+      label: "Messages",
+      href: "/freelancer/messages",
+      icon: MessageSquare,
+      badgeCount: conversations.length,
     },
     {
       label: "Profile & Verification",

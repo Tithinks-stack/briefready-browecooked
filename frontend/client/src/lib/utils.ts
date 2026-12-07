@@ -38,6 +38,18 @@ export function formatShortDate(isoDate: string): string {
   });
 }
 
+export function formatDateTime(isoDate: string): string {
+  const d = new Date(isoDate);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 export function getInitials(name: string): string {
   return name
     .split(" ")

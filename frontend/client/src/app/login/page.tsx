@@ -101,9 +101,10 @@ function CommonLoginContent() {
       result.session.role === "admin"
         ? "/admin/freelancers"
         : result.session.role === "freelancer"
-          ? result.session.freelancerStatus === "approved"
-            ? "/freelancer/dashboard"
-            : "/freelancer/onboarding"
+          ? result.session.freelancerStatus === "rejected" ||
+            result.session.freelancerStatus === "suspended"
+            ? "/freelancer/onboarding"
+            : "/freelancer/dashboard"
           : "/client/dashboard";
 
     notify({

@@ -20,12 +20,17 @@ import {
   loadInitialWorkspaceData,
 } from "@/services/clientWorkspaceService";
 import {
+  apiAppointFreelancer,
+  apiEnsureConversation,
+  apiLogFreelancerProgress,
+  apiRespondToAppointment,
+  apiSendMessage,
+  apiToggleShortlist,
   fetchDynamicWorkspaceFromSupabase,
   PersistenceBackend,
   syncActivityToSupabase,
   syncAnnotationToSupabase,
   syncClientProfileToSupabase,
-  syncConversationToSupabase,
   syncMarkNotificationReadInSupabase,
   syncMessageToSupabase,
   syncMilestoneToSupabase,
@@ -50,8 +55,10 @@ import {
   Conversation,
   FreelancerCandidate,
   FreelancerProfile,
+  FreelancerProgressUpdate,
   Milestone,
   MilestoneStatus,
+  ProgressHealth,
   Project,
   ProjectAttachment,
   ProjectReference,
@@ -126,7 +133,31 @@ interface ClientStoreContextValue {
   updateProjectBriefText: (projectId: string, newBriefText: string) => void;
   answerClarification: (projectId: string, clarificationId: string, answer: string) => void;
 
+  toggleShortlistFreelancer: (projectId: string, freelancerId: string) => Promise<void>;
+  appointFreelancerForProject: (
+    projectId: string,
+    freelancerId: string,
+    appointmentNote?: string
+  ) => Promise<void>;
   selectFreelancerForProject: (projectId: string, freelancerId: string) => void;
+  respondToProjectAppointment: (
+    projectId: string,
+    decision: "approved" | "declined",
+    responseNote?: string
+  ) => Promise<void>;
+  submitFreelancerProgress: (input: {
+    projectId: string;
+    progressPercent: number;
+    hoursSpent?: number;
+    milestoneId?: string;
+    milestoneTitle?: string;
+    summary: string;
+    deliverableInputUrl?: string;
+    deliverableInputNote?: string;
+    clientInputNeeded?: string;
+    health: ProgressHealth;
+  }) => Promise<void>;
+  refreshWorkspace: () => Promise<void>;
 
   createMilestone: (projectId: string, input: CreateMilestoneInput) => Milestone;
   toggleDeliverable: (projectId: string, milestoneId: string, deliverableId: string) => void;
@@ -163,6 +194,7 @@ interface ClientStoreContextValue {
   ) => void;
 
   sendMessage: (conversationId: string, content: string, attachmentName?: string) => void;
+  ensureProjectConversation: (projectId: string, freelancerId?: string) => Promise<string | null>;
   markConversationRead: (conversationId: string) => void;
   markNotificationRead: (notificationId: string) => void;
   markAllNotificationsRead: () => void;
@@ -318,7 +350,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
             setAnnotations(slice.annotations);
             if (slice.notifications.length > 0) setNotifications(slice.notifications);
             if (slice.activityFeed.length > 0) setActivityFeed(slice.activityFeed);
-            if (slice.conversations.length > 0) setConversations(slice.conversations);
+            setConversations(slice.conversations);
           } finally {
             setTimeout(() => {
               isApplyingExternalSyncRef.current = false;
@@ -446,12 +478,56 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
                 }
               }
             )
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "workspace_notifications" },
+              async () => {
+                if (active && authSessionRef.current) {
+                  await hydrateForSession(authSessionRef.current);
+                }
+              }
+            )
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "workspace_activity" },
+              async () => {
+                if (active && authSessionRef.current) {
+                  await hydrateForSession(authSessionRef.current);
+                }
+              }
+            )
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "workspace_conversations" },
+              async () => {
+                if (active && authSessionRef.current) {
+                  await hydrateForSession(authSessionRef.current);
+                }
+              }
+            )
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "workspace_messages" },
+              async () => {
+                if (active && authSessionRef.current) {
+                  await hydrateForSession(authSessionRef.current);
+                }
+              }
+            )
             .subscribe()
         : null;
+
+    const handleFocusRefresh = () => {
+      if (active && authSessionRef.current) {
+        void hydrateForSession(authSessionRef.current);
+      }
+    };
+    window.addEventListener("focus", handleFocusRefresh);
 
     return () => {
       active = false;
       window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("focus", handleFocusRefresh);
       channelRef.current?.close();
       if (sbClient && realtimeChannel) {
         sbClient.removeChannel(realtimeChannel);
@@ -633,6 +709,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       title: input.title,
       category: input.category,
       status: "brief_analysis",
+      clientId: authSession?.userId,
       clientName: clientDisplayName,
       clientCompany: profile.company || "",
       briefVersion: "v1.0 (Draft)",
@@ -655,7 +732,10 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       requirements: analysis.requirements,
       clarifications: analysis.clarifications,
       deliverablesChecklist: analysis.deliverablesChecklist,
-      shortlistedFreelancerIds: freelancers.slice(0, 5).map((f) => f.id),
+      shortlistedFreelancerIds: [],
+      appointmentStatus: "none",
+      freelancerProgress: 0,
+      progressUpdates: [],
       teamRoster: [],
       milestones: [],
       scopeChangeRequests: [],
@@ -743,75 +823,86 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     }
   };
 
-  const selectFreelancerForProject = (projectId: string, freelancerId: string) => {
+  const refreshWorkspace = useCallback(async () => {
+    if (authSessionRef.current) {
+      await hydrateForSession(authSessionRef.current);
+    }
+  }, [hydrateForSession]);
+
+  const toggleShortlistFreelancer = async (
+    projectId: string,
+    freelancerId: string
+  ) => {
+    let nextIncluded = true;
+    let projectSnapshot: Project | undefined;
+    setProjects((prev) =>
+      prev.map((proj) => {
+        if (proj.id !== projectId) return proj;
+        const exists = proj.shortlistedFreelancerIds.includes(freelancerId);
+        nextIncluded = !exists;
+        const nextIds = nextIncluded
+          ? Array.from(new Set([...proj.shortlistedFreelancerIds, freelancerId]))
+          : proj.shortlistedFreelancerIds.filter((id) => id !== freelancerId);
+        const updated = {
+          ...proj,
+          shortlistedFreelancerIds: nextIds,
+          updatedAt: new Date().toISOString(),
+        };
+        projectSnapshot = updated;
+        if (!supabaseConfigured || authSession?.mode !== "supabase") {
+          void syncProjectToSupabase(updated, authSession?.userId);
+        }
+        return updated;
+      })
+    );
+
+    if (supabaseConfigured && authSession?.mode === "supabase") {
+      await apiToggleShortlist(projectId, freelancerId, nextIncluded, projectSnapshot);
+    }
+  };
+
+  const appointFreelancerForProject = async (
+    projectId: string,
+    freelancerId: string,
+    appointmentNote?: string
+  ) => {
     const selected = freelancers.find((f) => f.id === freelancerId);
     if (!selected) return;
     const actorName = profile.name || authSession?.displayName || "Client";
+    const nowIso = new Date().toISOString();
 
     setFreelancers((prev) =>
       prev.map((f) =>
-        f.id === freelancerId ? { ...f, invitationStatus: "selected" } : f
+        f.id === freelancerId ? { ...f, invitationStatus: "appointed" } : f
       )
     );
 
-    let selectedProjTitle = "";
+    const existingProject = projects.find((p) => p.id === projectId);
+    let selectedProjTitle = existingProject?.title || "";
+    let projectSnapshot: Project | undefined = existingProject;
+
     setProjects((prev) =>
       prev.map((proj) => {
         if (proj.id !== projectId) return proj;
         selectedProjTitle = proj.title;
-        const hasMilestones = proj.milestones.length > 0;
-        const initialMilestones: Milestone[] = hasMilestones
-          ? proj.milestones
-          : [
-              {
-                id: `ms-${projectId}-1`,
-                projectId,
-                phaseNumber: 1,
-                phaseTitle: "Phase 1 · Architecture & Foundation",
-                title: selected.tailoredProposal.firstMilestoneFocus,
-                description:
-                  "Initial architecture, UI shell, and confirmed requirement alignment.",
-                assignedSpecialist: selected.name,
-                dueDate:
-                  proj.targetStartDate || new Date().toISOString().slice(0, 10),
-                status: "In Progress",
-                progress: 0,
-                deliverables: [
-                  { id: `d-${Date.now()}-1`, label: "Architecture & setup", completed: false },
-                  {
-                    id: `d-${Date.now()}-2`,
-                    label: "Core layout & navigation flow",
-                    completed: false,
-                  },
-                ],
-              },
-              {
-                id: `ms-${projectId}-2`,
-                projectId,
-                phaseNumber: 2,
-                phaseTitle: "Phase 2 · Final Delivery & QA",
-                title: "Complete Deliverable & Visual Review",
-                description: "Locked until Phase 1 receives client approval.",
-                assignedSpecialist: selected.name,
-                dueDate: proj.targetEndDate || new Date().toISOString().slice(0, 10),
-                status: "Not Started",
-                progress: 0,
-                deliverables: [
-                  { id: `d-${Date.now()}-3`, label: "Full feature parity", completed: false },
-                  {
-                    id: `d-${Date.now()}-4`,
-                    label: "Responsive & accessibility QA",
-                    completed: false,
-                  },
-                ],
-              },
-            ];
+        const nextShortlist = Array.from(
+          new Set([...proj.shortlistedFreelancerIds, freelancerId])
+        );
 
         const updated: Project = {
           ...proj,
-          status: "in_progress",
+          status:
+            proj.status === "completed" || proj.status === "awaiting_approval"
+              ? proj.status
+              : "matching",
           selectedFreelancerId: freelancerId,
-          updatedAt: new Date().toISOString(),
+          shortlistedFreelancerIds: nextShortlist,
+          appointmentStatus: "pending_freelancer_approval",
+          appointedAt: nowIso,
+          appointmentNote: appointmentNote?.trim() || undefined,
+          freelancerRespondedAt: undefined,
+          freelancerResponseNote: undefined,
+          updatedAt: nowIso,
           teamRoster: [
             {
               id: `tm-${freelancerId}`,
@@ -824,15 +915,8 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
               availabilityStatus: "Online",
             },
           ],
-          milestones: initialMilestones,
         };
-
-        void syncProjectToSupabase(updated, authSession?.userId);
-        if (!hasMilestones) {
-          for (const ms of initialMilestones) {
-            void syncMilestoneToSupabase(projectId, updated.status, ms);
-          }
-        }
+        projectSnapshot = updated;
         return updated;
       })
     );
@@ -845,27 +929,205 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
           id: convId,
           projectId,
           projectTitle: selectedProjTitle,
+          clientId: authSession?.userId,
+          freelancerId,
           participantName: selected.name,
           participantTitle: selected.title,
           participantAvatarColor: selected.avatarColor,
           participantOnline: true,
           unreadCount: 0,
-          lastMessageAt: new Date().toISOString(),
+          lastMessageAt: nowIso,
           messages: [],
         };
         setConversations((prev) => [newConv, ...prev]);
-        void syncConversationToSupabase(newConv, authSession?.userId, freelancerId);
       }
 
+      if (supabaseConfigured && authSession?.mode === "supabase") {
+        const res = await apiAppointFreelancer(
+          projectId,
+          freelancerId,
+          appointmentNote,
+          projectSnapshot
+        );
+        if (!res.ok) {
+          throw new Error(res.error || "Failed to appoint freelancer in database");
+        }
+        await refreshWorkspace();
+      } else {
+        pushActivity({
+          projectId,
+          projectTitle: selectedProjTitle,
+          actor: actorName,
+          actorRole: "Client",
+          action: `Appointed ${selected.name} for project`,
+          detail: appointmentNote?.trim() || "Awaiting freelancer review and approval.",
+          category: "matching",
+        });
+      }
+    }
+  };
+
+  const selectFreelancerForProject = (projectId: string, freelancerId: string) => {
+    void appointFreelancerForProject(projectId, freelancerId);
+  };
+
+  const respondToProjectAppointment = async (
+    projectId: string,
+    decision: "approved" | "declined",
+    responseNote?: string
+  ) => {
+    const actorName =
+      freelancerProfile.fullName || authSession?.displayName || "Specialist";
+    const nowIso = new Date().toISOString();
+    let targetTitle = "";
+
+    setProjects((prev) =>
+      prev.map((proj) => {
+        if (proj.id !== projectId) return proj;
+        targetTitle = proj.title;
+
+        const hasMilestones = proj.milestones.length > 0;
+        const initialMilestones: Milestone[] =
+          decision === "approved" && !hasMilestones
+            ? [
+                {
+                  id: `ms-${projectId}-1`,
+                  projectId,
+                  phaseNumber: 1,
+                  phaseTitle: "Phase 1 · Architecture & Foundation",
+                  title: "Architecture & Confirmed Brief Foundation",
+                  description:
+                    "Initial architecture, UI shell, and confirmed requirement alignment.",
+                  assignedSpecialist: actorName,
+                  dueDate: proj.targetStartDate || nowIso.slice(0, 10),
+                  status: "In Progress",
+                  progress: 0,
+                  deliverables: [
+                    { id: `d-${Date.now()}-1`, label: "Architecture & setup", completed: false },
+                    {
+                      id: `d-${Date.now()}-2`,
+                      label: "Core layout & navigation flow",
+                      completed: false,
+                    },
+                  ],
+                },
+                {
+                  id: `ms-${projectId}-2`,
+                  projectId,
+                  phaseNumber: 2,
+                  phaseTitle: "Phase 2 · Final Delivery & QA",
+                  title: "Complete Deliverable & Visual Review",
+                  description: "Locked until Phase 1 receives client approval.",
+                  assignedSpecialist: actorName,
+                  dueDate: proj.targetEndDate || nowIso.slice(0, 10),
+                  status: "Not Started",
+                  progress: 0,
+                  deliverables: [
+                    { id: `d-${Date.now()}-3`, label: "Full feature parity", completed: false },
+                    {
+                      id: `d-${Date.now()}-4`,
+                      label: "Responsive & accessibility QA",
+                      completed: false,
+                    },
+                  ],
+                },
+              ]
+            : proj.milestones;
+
+        return {
+          ...proj,
+          status: decision === "approved" ? "in_progress" : "matching",
+          appointmentStatus: decision,
+          freelancerRespondedAt: nowIso,
+          freelancerResponseNote: responseNote?.trim() || undefined,
+          freelancerProgress:
+            decision === "approved" ? (proj.freelancerProgress ?? 0) : proj.freelancerProgress,
+          milestones: initialMilestones,
+          updatedAt: nowIso,
+        };
+      })
+    );
+
+    if (supabaseConfigured && authSession?.mode === "supabase") {
+      const res = await apiRespondToAppointment(projectId, decision, responseNote);
+      if (res.ok) {
+        await refreshWorkspace();
+      }
+    } else if (targetTitle) {
       pushActivity({
         projectId,
-        projectTitle: selectedProjTitle,
+        projectTitle: targetTitle,
         actor: actorName,
-        actorRole: "Client",
-        action: `Selected ${selected.name} as lead specialist`,
-        detail: "Project workspace initialized with Phase 1 active and Phase 2 gated.",
+        actorRole: "Specialist",
+        action:
+          decision === "approved"
+            ? "Approved & accepted project appointment"
+            : "Declined project appointment",
+        detail: responseNote?.trim() || "Updated project appointment status.",
         category: "matching",
       });
+    }
+  };
+
+  const submitFreelancerProgress = async (input: {
+    projectId: string;
+    progressPercent: number;
+    hoursSpent?: number;
+    milestoneId?: string;
+    milestoneTitle?: string;
+    summary: string;
+    deliverableInputUrl?: string;
+    deliverableInputNote?: string;
+    clientInputNeeded?: string;
+    health: ProgressHealth;
+  }) => {
+    const actorName =
+      freelancerProfile.fullName || authSession?.displayName || "Specialist";
+    const nowIso = new Date().toISOString();
+    const clampedPct = Math.max(0, Math.min(100, Math.round(input.progressPercent)));
+
+    const optimisticEntry: FreelancerProgressUpdate = {
+      id: `prog-${Date.now().toString(36)}`,
+      projectId: input.projectId,
+      freelancerId: authSession?.userId || freelancerProfile.id,
+      freelancerName: actorName,
+      milestoneId: input.milestoneId,
+      milestoneTitle: input.milestoneTitle,
+      progressPercent: clampedPct,
+      hoursSpent: input.hoursSpent,
+      summary: input.summary.trim(),
+      deliverableInputUrl: input.deliverableInputUrl?.trim() || undefined,
+      deliverableInputNote: input.deliverableInputNote?.trim() || undefined,
+      clientInputNeeded: input.clientInputNeeded?.trim() || undefined,
+      health: input.health,
+      createdAt: nowIso,
+    };
+
+    setProjects((prev) =>
+      prev.map((proj) => {
+        if (proj.id !== input.projectId) return proj;
+        return {
+          ...proj,
+          freelancerProgress: clampedPct,
+          progressUpdates: [optimisticEntry, ...(proj.progressUpdates || [])],
+          milestones: input.milestoneId
+            ? proj.milestones.map((ms) =>
+                ms.id === input.milestoneId ? { ...ms, progress: clampedPct } : ms
+              )
+            : proj.milestones,
+          updatedAt: nowIso,
+        };
+      })
+    );
+
+    if (supabaseConfigured && authSession?.mode === "supabase") {
+      const res = await apiLogFreelancerProgress({
+        ...input,
+        progressPercent: clampedPct,
+      });
+      if (res.ok) {
+        await refreshWorkspace();
+      }
     }
   };
 
@@ -1329,6 +1591,25 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     }
   };
 
+  const ensureProjectConversation = async (
+    projectId: string,
+    freelancerId?: string
+  ): Promise<string | null> => {
+    const existing = conversations.find((c) => c.projectId === projectId);
+    if (existing) return existing.id;
+
+    if (supabaseConfigured && authSession?.mode === "supabase") {
+      const res = await apiEnsureConversation(projectId, freelancerId);
+      if (res.conversations) {
+        setConversations(res.conversations);
+      }
+      if (res.conversationId) {
+        return res.conversationId;
+      }
+    }
+    return null;
+  };
+
   const sendMessage = (
     conversationId: string,
     content: string,
@@ -1361,7 +1642,15 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       )
     );
 
-    void syncMessageToSupabase(conversationId, newMsg);
+    if (supabaseConfigured && authSession?.mode === "supabase") {
+      void apiSendMessage(conversationId, content, attachmentName).then((res) => {
+        if (!res.ok) {
+          void syncMessageToSupabase(conversationId, newMsg);
+        }
+      });
+    } else {
+      void syncMessageToSupabase(conversationId, newMsg);
+    }
   };
 
   const markConversationRead = (conversationId: string) => {
@@ -1435,7 +1724,12 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
         createProjectFromWizard,
         updateProjectBriefText,
         answerClarification,
+        toggleShortlistFreelancer,
+        appointFreelancerForProject,
         selectFreelancerForProject,
+        respondToProjectAppointment,
+        submitFreelancerProgress,
+        refreshWorkspace,
         createMilestone,
         toggleDeliverable,
         updateMilestoneStatus,
@@ -1445,6 +1739,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
         updateAnnotationStatus,
         reviewAnnotationInterpretation,
         sendMessage,
+        ensureProjectConversation,
         markConversationRead,
         markNotificationRead,
         markAllNotificationsRead,

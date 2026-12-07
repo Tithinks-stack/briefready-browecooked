@@ -81,7 +81,7 @@ export function FreelancerComparison({
                     <Star className="h-3.5 w-3.5 text-[#FBBF24] fill-[#FBBF24]" />
                     {c.rating.toFixed(2)}
                   </span>{" "}
-                  <span className="text-[#929DB3]">({c.ratingCount} ratings)</span>
+                  <span className="text-[#929DB3]">({c.ratingCount} reviews)</span>
                 </TableCell>
               ))}
             </TableRow>
@@ -133,7 +133,7 @@ export function FreelancerComparison({
                     onClick={() => onSelectSpecialist(c)}
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>Select {c.name.split(" ")[0]}</span>
+                    <span>Appoint {c.name.split(" ")[0]}</span>
                   </Button>
                 </TableCell>
               ))}

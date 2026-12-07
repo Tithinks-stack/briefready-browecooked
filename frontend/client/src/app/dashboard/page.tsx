@@ -9,9 +9,11 @@ import {
   CalendarDays,
   CheckCircle2,
   CircleHelp,
+  Clock,
   Eye,
   FolderKanban,
   Plus,
+  TrendingUp,
 } from "lucide-react";
 import { ClientAppShell } from "@/components/layout/ClientAppShell";
 import { ProgressRing } from "@/components/dashboard/ProgressRing";
@@ -23,6 +25,7 @@ import {
 import {
   MilestoneBarChart,
   ProgressTrendLineChart,
+  ProjectProgressBarChart,
   StatusDonutChart,
 } from "@/components/dashboard/AnalyticsCharts";
 import { ProjectStageTimeline } from "@/components/dashboard/ProjectStageTimeline";
@@ -38,6 +41,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useClientStore } from "@/hooks/useClientStore";
+import {
+  buildSharedProgressTrend,
+  computeProjectLiveProgress,
+  computeTotalLoggedHours,
+} from "@/lib/projectMetrics";
 import { formatRelativeDate, getGreeting, getInitials } from "@/lib/utils";
 
 const DEFAULT_CLIENT_WIDGETS: WidgetLayoutConfig[] = [
@@ -56,23 +64,37 @@ const DEFAULT_CLIENT_WIDGETS: WidgetLayoutConfig[] = [
     span: 2,
   },
   {
+    id: "freelancer-progress",
+    title: "Freelancer Approvals & Live Inputs",
+    subtitle: "Appointed specialists, approvals, and submitted progress",
+    visible: true,
+    span: 2,
+  },
+  {
     id: "analytics-donut",
     title: "Status Distribution",
-    subtitle: "Live portfolio breakdown",
+    subtitle: "Includes pending freelancer approval & active builds",
     visible: true,
     span: 1,
   },
   {
     id: "analytics-bars",
-    title: "Milestones: Completed vs Pending",
-    subtitle: "Across active engagements",
+    title: "Live Project Progress & Hours",
+    subtitle: "Updated as freelancers log progress & deliverables",
     visible: true,
     span: 1,
   },
   {
     id: "analytics-trend",
     title: "Delivery Momentum",
-    subtitle: "Milestone completion across your projects",
+    subtitle: "Progress trajectory across updates & milestones",
+    visible: true,
+    span: 1,
+  },
+  {
+    id: "analytics-milestones",
+    title: "Milestones: Completed vs Pending",
+    subtitle: "Across active engagements",
     visible: true,
     span: 1,
   },
@@ -92,10 +114,10 @@ const DEFAULT_CLIENT_WIDGETS: WidgetLayoutConfig[] = [
   },
   {
     id: "specialists",
-    title: "Approved Specialists",
-    subtitle: "Verified specialists ready for matching",
+    title: "Registered Freelancers",
+    subtitle: "All registered specialists ready for inspection & appointment",
     visible: true,
-    span: 1,
+    span: 2,
   },
 ];
 
@@ -103,7 +125,7 @@ export default function ClientDashboardPage() {
   const { authSession, profile, projects, freelancers, notifications } =
     useClientStore();
   const userKey = (authSession?.userId || profile.email || profile.id || "client").toLowerCase();
-  const layoutStorageKey = `briefready_client_layout_v2_${userKey}`;
+  const layoutStorageKey = `briefready_client_layout_v3_${userKey}`;
   const notesStorageKey = `briefready_client_notes_v2_${userKey}`;
 
   const [widgets, setWidgets] = useState<WidgetLayoutConfig[]>(DEFAULT_CLIENT_WIDGETS);
@@ -151,26 +173,44 @@ export default function ClientDashboardPage() {
     0
   );
   const overallPct =
-    totalMilestones > 0 ? Math.round((approvedMilestones / totalMilestones) * 100) : 0;
+    projects.length > 0
+      ? Math.round(
+          projects.reduce((acc, p) => acc + computeProjectLiveProgress(p), 0) /
+            projects.length
+        )
+      : 0;
+
+  const pendingFreelancerApproval = projects.filter(
+    (p) => p.appointmentStatus === "pending_freelancer_approval"
+  );
+  const approvedByFreelancer = projects.filter(
+    (p) => p.appointmentStatus === "approved" && p.status !== "completed"
+  );
 
   const donutData = [
     {
-      name: "In Progress",
-      value: projects.filter((p) => p.status === "in_progress").length,
+      name: "Approved & In Progress",
+      value: approvedByFreelancer.length || projects.filter((p) => p.status === "in_progress").length,
       color: "var(--br-chart-1)",
     },
     {
-      name: "Awaiting Approval",
-      value: awaitingApproval.length,
+      name: "Pending Freelancer Approval",
+      value: pendingFreelancerApproval.length,
       color: "var(--br-chart-4)",
     },
     {
-      name: "Matching / Brief",
+      name: "In Client Review",
+      value: awaitingApproval.length,
+      color: "#A78BFA",
+    },
+    {
+      name: "Brief / Shortlisting",
       value: projects.filter(
         (p) =>
-          p.status === "matching" ||
-          p.status === "brief_analysis" ||
-          p.status === "clarification_needed"
+          p.appointmentStatus !== "pending_freelancer_approval" &&
+          (p.status === "matching" ||
+            p.status === "brief_analysis" ||
+            p.status === "clarification_needed")
       ).length,
       color: "var(--br-chart-2)",
     },
@@ -182,6 +222,12 @@ export default function ClientDashboardPage() {
   ];
   const hasDonutValues = donutData.some((d) => d.value > 0);
 
+  const liveProgressBars = projects.map((p, idx) => ({
+    name: p.title.split(" ")[0] || `P${idx + 1}`,
+    progress: computeProjectLiveProgress(p),
+    hours: computeTotalLoggedHours(p),
+  }));
+
   const milestoneBarData = projects
     .filter((p) => p.milestones.length > 0)
     .map((p) => ({
@@ -190,17 +236,19 @@ export default function ClientDashboardPage() {
       pending: p.milestones.filter((m) => m.status !== "Approved").length,
     }));
 
-  const trendData =
-    projects.length > 0
-      ? projects.slice(0, 6).map((p, idx) => {
-          const total = p.milestones.length;
-          const approved = p.milestones.filter((m) => m.status === "Approved").length;
-          return {
-            week: p.title.split(" ")[0] || `P${idx + 1}`,
-            progress: total > 0 ? Math.round((approved / total) * 100) : 0,
-          };
-        })
-      : [];
+  const trendData = buildSharedProgressTrend(projects);
+
+  const recentProgressUpdates = projects
+    .flatMap((p) =>
+      (p.progressUpdates || []).map((u) => ({
+        ...u,
+        projectTitle: p.title,
+      }))
+    )
+    .sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
 
   const timelineProject =
     projects.find((p) => p.id === timelineProjectId) || projects[0];
@@ -365,20 +413,153 @@ export default function ClientDashboardPage() {
           </div>
         );
 
+      case "freelancer-progress": {
+        const appointedProjects = projects.filter((p) => Boolean(p.selectedFreelancerId));
+        if (appointedProjects.length === 0) {
+          return (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-dashed border-[var(--br-border)] bg-[var(--br-surface)] p-5">
+              <div>
+                <p className="text-sm font-semibold text-[var(--br-text)]">
+                  No freelancer appointed yet
+                </p>
+                <p className="mt-1 text-xs text-[var(--br-muted)]">
+                  Browse all registered freelancers, appoint one on your project details, and track their approval &amp; live progress here.
+                </p>
+              </div>
+              <Button asChild size="sm" variant="glass" className="shrink-0">
+                <Link href="/freelancers">Browse Registered Freelancers</Link>
+              </Button>
+            </div>
+          );
+        }
+
+        return (
+          <div className="space-y-4">
+            <div className="grid gap-3 md:grid-cols-2">
+              {appointedProjects.map((p) => {
+                const specialist = freelancers.find((f) => f.id === p.selectedFreelancerId);
+                const specName =
+                  specialist?.name || p.teamRoster[0]?.name || "Appointed Freelancer";
+                const pct = computeProjectLiveProgress(p);
+                return (
+                  <Link
+                    key={p.id}
+                    href={`/client/projects/${p.id}`}
+                    style={{
+                      borderColor: "var(--br-border)",
+                      backgroundColor: "var(--br-surface)",
+                    }}
+                    className="rounded-2xl border p-4 transition-all hover:border-[var(--br-accent)] space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[var(--br-text)]">
+                          {p.title}
+                        </p>
+                        <p className="text-xs text-[var(--br-muted)]">
+                          Freelancer: <span className="text-[var(--br-text)] font-medium">{specName}</span>
+                        </p>
+                      </div>
+                      <Badge
+                        variant={
+                          p.appointmentStatus === "approved"
+                            ? "success"
+                            : p.appointmentStatus === "declined"
+                              ? "destructive"
+                              : "warning"
+                        }
+                        className="shrink-0"
+                      >
+                        {p.appointmentStatus === "approved"
+                          ? "Approved"
+                          : p.appointmentStatus === "declined"
+                            ? "Declined"
+                            : "Awaiting Approval"}
+                      </Badge>
+                    </div>
+                    {p.freelancerResponseNote && (
+                      <p className="line-clamp-1 text-xs text-[var(--br-muted)]">
+                        &ldquo;{p.freelancerResponseNote}&rdquo;
+                      </p>
+                    )}
+                    <div className="flex items-center justify-between text-xs pt-1">
+                      <span className="text-[var(--br-muted)] inline-flex items-center gap-1">
+                        {p.appointmentStatus === "approved" ? (
+                          <TrendingUp className="h-3.5 w-3.5 text-[#34D399]" />
+                        ) : (
+                          <Clock className="h-3.5 w-3.5 text-[#FBBF24]" />
+                        )}
+                        {(p.progressUpdates || []).length} progress updates ·{" "}
+                        {computeTotalLoggedHours(p)}h logged
+                      </span>
+                      <span className="font-semibold text-[var(--br-text)]">{pct}%</span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+
+            {recentProgressUpdates.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--br-muted)]">
+                  Latest Freelancer Progress &amp; Inputs
+                </p>
+                <div className="space-y-2">
+                  {recentProgressUpdates.slice(0, 3).map((upd) => (
+                    <Link
+                      key={upd.id}
+                      href={`/client/projects/${upd.projectId}`}
+                      style={{
+                        borderColor: "var(--br-border)",
+                        backgroundColor: "var(--br-surface)",
+                      }}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 hover:border-[var(--br-accent)] transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[var(--br-text)] truncate">
+                          {upd.freelancerName} · {upd.projectTitle} ({upd.progressPercent}%)
+                        </p>
+                        <p className="text-[11px] text-[var(--br-muted)] line-clamp-1">
+                          {upd.summary}
+                          {upd.clientInputNeeded
+                            ? ` · Needs input: ${upd.clientInputNeeded}`
+                            : ""}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0 text-[11px]">
+                        <Badge variant="violet">{upd.health}</Badge>
+                        <span className="text-[var(--br-muted)]">
+                          {formatRelativeDate(upd.createdAt)}
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      }
+
       case "analytics-donut":
         return hasDonutValues
           ? <StatusDonutChart data={donutData} />
           : renderEmptyChart("No project status data yet");
 
       case "analytics-bars":
-        return milestoneBarData.length > 0
-          ? <MilestoneBarChart data={milestoneBarData} />
-          : renderEmptyChart("No milestones created yet");
+        return liveProgressBars.length > 0
+          ? <ProjectProgressBarChart data={liveProgressBars} />
+          : renderEmptyChart("No active progress logged yet");
 
       case "analytics-trend":
         return trendData.length > 0
           ? <ProgressTrendLineChart data={trendData} />
           : renderEmptyChart("No delivery progress recorded yet");
+
+      case "analytics-milestones":
+        return milestoneBarData.length > 0
+          ? <MilestoneBarChart data={milestoneBarData} />
+          : renderEmptyChart("No milestones created yet");
 
       case "upcoming":
         return notifications.length === 0 ? (

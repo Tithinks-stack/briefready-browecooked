@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -110,6 +110,10 @@ export function FreelancerOnboardingForm({
   const [uploadingKind, setUploadingKind] = useState<string | null>(null);
   const [savingAction, setSavingAction] = useState<"draft" | "submit" | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setProfile(initialProfile);
+  }, [initialProfile]);
 
   const completion = useMemo(() => computeFreelancerCompletion(profile), [profile]);
 
@@ -335,9 +339,44 @@ export function FreelancerOnboardingForm({
   // Save Draft or Submit for Review
   const handlePersist = async (mode: "save_draft" | "submit_review") => {
     setFormError(null);
+
+    // If user left a valid project entry open in the Step 4 editor, commit it automatically
+    let profileToSave = profile;
+    if (editingProject) {
+      const hasAnyField =
+        editingProject.title.trim() ||
+        editingProject.description.trim() ||
+        editingProject.role.trim() ||
+        editingProject.technologies.length > 0;
+      if (hasAnyField) {
+        if (
+          !editingProject.title.trim() ||
+          editingProject.description.trim().length < 10 ||
+          editingProject.technologies.length === 0 ||
+          !editingProject.role.trim()
+        ) {
+          const msg =
+            "Finish or cancel your open Project Experience entry before saving.";
+          setFormError(msg);
+          notify({ title: "Unsaved project entry", description: msg, variant: "error" });
+          return;
+        }
+        const exists = profile.projects.some((p) => p.id === editingProject.id);
+        profileToSave = {
+          ...profile,
+          projects: exists
+            ? profile.projects.map((p) => (p.id === editingProject.id ? editingProject : p))
+            : [...profile.projects, editingProject],
+        };
+        setProfile(profileToSave);
+        setEditingProject(null);
+        setProjectTechInput("");
+      }
+    }
+
     const schema =
       mode === "submit_review" ? freelancerSubmitSchema : freelancerDraftSchema;
-    const parsed = schema.safeParse(profile);
+    const parsed = schema.safeParse(profileToSave);
     if (!parsed.success) {
       const msg = parsed.error.issues[0]?.message || "Please check required fields.";
       setFormError(msg);
@@ -347,18 +386,22 @@ export function FreelancerOnboardingForm({
 
     setSavingAction(mode === "submit_review" ? "submit" : "draft");
     try {
-      const updated = await saveMyFreelancerProfile(mode, profile);
+      const updated = await saveMyFreelancerProfile(mode, profileToSave);
       setProfile(updated);
       onProfileUpdated(updated);
       notify({
         title:
-          mode === "submit_review"
-            ? "Profile submitted for admin review"
-            : "Draft saved",
+          updated.status === "approved"
+            ? "Profile 100% complete & verified!"
+            : mode === "submit_review"
+              ? "Profile submitted for review"
+              : "Draft saved",
         description:
-          mode === "submit_review"
-            ? "You will unlock the freelancer dashboard once an admin approves your profile."
-            : "Your changes have been safely saved.",
+          updated.status === "approved"
+            ? "Your profile is active and visible to all clients with full details."
+            : mode === "submit_review"
+              ? "Your profile has been submitted for verification."
+              : "Your changes have been safely saved.",
         variant: "success",
       });
     } catch (err) {
@@ -411,15 +454,23 @@ export function FreelancerOnboardingForm({
                   <Send className="h-3.5 w-3.5" />
                 )}
                 <span>
-                  {profile.status === "rejected"
-                    ? "Resubmit for Review"
-                    : "Submit for Review"}
+                  {profile.status === "approved"
+                    ? "Save Profile Changes"
+                    : profile.status === "rejected"
+                      ? "Resubmit for Review"
+                      : "Complete & Activate Profile"}
                 </span>
               </Button>
             </div>
           </div>
 
           <Progress value={completion.percentage} />
+
+          {completion.missingItems.length > 0 && (
+            <p className="text-[11px] text-[#FBBF24]">
+              Remaining to reach 100%: {completion.missingItems.join(" · ")}
+            </p>
+          )}
 
           {/* Step Navigation Pills */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 pt-1">
@@ -1354,9 +1405,11 @@ export function FreelancerOnboardingForm({
                   <Briefcase className="h-4 w-4" />
                 )}
                 <span>
-                  {profile.status === "rejected"
-                    ? "Resubmit for Review"
-                    : "Submit for Admin Review"}
+                  {profile.status === "approved"
+                    ? "Save Profile Changes"
+                    : profile.status === "rejected"
+                      ? "Resubmit for Review"
+                      : "Complete & Activate Profile"}
                 </span>
               </Button>
             )}

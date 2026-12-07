@@ -25,7 +25,10 @@ function FreelancerOnboardingContent() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editingAllowedInReview, setEditingAllowedInReview] = useState(false);
 
+  const authUserId = authSession?.userId;
+
   useEffect(() => {
+    if (!authUserId) return;
     let active = true;
     fetchMyFreelancerProfile()
       .then((data) => {
@@ -51,7 +54,9 @@ function FreelancerOnboardingContent() {
     return () => {
       active = false;
     };
-  }, [authSession, setAuthenticatedSession]);
+    // Only re-fetch when the authenticated user changes, not on status patch updates
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authUserId]);
 
   const handleProfileUpdated = (updated: FreelancerOnboardingProfile) => {
     setProfile(updated);
@@ -86,6 +91,11 @@ function FreelancerOnboardingContent() {
             <BriefReadyLogo className="h-7" priority />
           </Link>
           <div className="flex items-center gap-2.5">
+            {profile && profile.status !== "suspended" && profile.status !== "rejected" && (
+              <Button asChild size="sm">
+                <Link href="/freelancer/dashboard">Freelancer Dashboard</Link>
+              </Button>
+            )}
             <ThemeSelector />
             <Button type="button" variant="glass" size="sm" onClick={handleSignOut}>
               <LogOut className="h-3.5 w-3.5" />

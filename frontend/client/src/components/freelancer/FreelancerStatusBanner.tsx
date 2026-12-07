@@ -36,14 +36,16 @@ export function FreelancerStatusBanner({
                 <p className="text-sm font-semibold text-[var(--br-text)]">
                   Profile Submitted for Admin Review
                 </p>
-                <Badge variant="warning">pending_review</Badge>
+                <Badge variant="warning">
+                  pending_review · {profile.profileCompletion}%
+                </Badge>
               </div>
               <p className="text-xs text-[var(--br-muted)] leading-relaxed">
-                Our team is reviewing your qualifications, resume, and project portfolio
+                Your profile ({profile.profileCompletion}% complete) is in review
                 {profile.submittedAt
                   ? ` (submitted ${formatShortDate(profile.submittedAt)})`
                   : ""}
-                . Dashboard access and project acceptance unlock once approved.
+                . Complete all 6 sections to 100% to auto-activate immediately, or enter your Freelancer Dashboard now to view client appointments.
               </p>
             </div>
           </div>

@@ -33,7 +33,40 @@ export type NotificationType =
   | "annotation_interpreted"
   | "change_requested"
   | "milestone_approved"
-  | "scope_change_requested";
+  | "scope_change_requested"
+  | "project_appointed"
+  | "appointment_approved"
+  | "appointment_declined"
+  | "progress_logged";
+
+export type AppointmentStatus =
+  | "none"
+  | "pending_freelancer_approval"
+  | "approved"
+  | "declined";
+
+export type ProgressHealth =
+  | "On Track"
+  | "Ahead of Schedule"
+  | "Needs Client Input"
+  | "At Risk";
+
+export interface FreelancerProgressUpdate {
+  id: string;
+  projectId: string;
+  freelancerId: string;
+  freelancerName: string;
+  milestoneId?: string;
+  milestoneTitle?: string;
+  progressPercent: number;
+  hoursSpent?: number;
+  summary: string;
+  deliverableInputUrl?: string;
+  deliverableInputNote?: string;
+  clientInputNeeded?: string;
+  health: ProgressHealth;
+  createdAt: string;
+}
 
 export interface ClientProfile {
   id: string;
@@ -127,11 +160,14 @@ export interface ClarificationQuestion {
 export interface FreelancerCandidate {
   id: string;
   name: string;
+  email?: string;
   title: string;
   avatarColor: string;
+  avatarUrl?: string;
   location: string;
   timezone: string;
   skills: string[];
+  skillCategories?: string[];
   rating: number;
   ratingCount: number;
   completionRatio: number;
@@ -141,13 +177,32 @@ export interface FreelancerCandidate {
   responseTime: string;
   matchScore: number;
   matchExplanation: string;
+  profileStatus?: FreelancerProfileStatus | "registered";
+  yearsOfExperience?: number;
+  currentRoleTitle?: string;
+  pricingType?: PricingType;
+  startingRate?: number | null;
+  currency?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  linkedinUrl?: string;
+  otherLinks?: FreelancerOtherLink[];
+  resumeFilename?: string;
+  resumeUrl?: string;
+  portfolioProjects?: FreelancerProjectExperience[];
   tailoredProposal: {
     summary: string;
     proposedApproach: string[];
     estimatedTimeline: string;
     firstMilestoneFocus: string;
   };
-  invitationStatus: "pending" | "accepted" | "declined" | "selected";
+  invitationStatus:
+    | "pending"
+    | "shortlisted"
+    | "appointed"
+    | "accepted"
+    | "declined"
+    | "selected";
 }
 
 export interface TeamMember {
@@ -267,10 +322,25 @@ export interface ChatMessage {
   attachmentName?: string;
 }
 
+export interface ClientSummary {
+  id: string;
+  name: string;
+  email: string;
+  company?: string;
+  role?: string;
+  industry?: string;
+  teamSize?: string;
+  timezone?: string;
+  bio?: string;
+  avatarColor?: string;
+}
+
 export interface Conversation {
   id: string;
   projectId: string;
   projectTitle: string;
+  clientId?: string;
+  freelancerId?: string;
   participantName: string;
   participantTitle: string;
   participantAvatarColor: string;
@@ -297,8 +367,10 @@ export interface Project {
   title: string;
   category: string;
   status: ProjectStatus;
+  clientId?: string;
   clientName?: string;
   clientCompany?: string;
+  clientProfile?: ClientSummary;
   briefVersion?: string;
   currentPhase?: string;
   createdAt: string;
@@ -319,6 +391,13 @@ export interface Project {
   deliverablesChecklist?: DeliverableChecklistItem[];
   shortlistedFreelancerIds: string[];
   selectedFreelancerId?: string;
+  appointmentStatus?: AppointmentStatus;
+  appointedAt?: string;
+  appointmentNote?: string;
+  freelancerRespondedAt?: string;
+  freelancerResponseNote?: string;
+  freelancerProgress?: number;
+  progressUpdates?: FreelancerProgressUpdate[];
   teamRoster: TeamMember[];
   milestones: Milestone[];
   scopeChangeRequests: ScopeChangeRequest[];

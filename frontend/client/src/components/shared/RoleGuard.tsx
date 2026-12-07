@@ -30,10 +30,13 @@ export function RoleGuard({
     (authSession?.userId ? verifiedStatusCache.get(authSession.userId) : undefined) ||
     authSession?.freelancerStatus;
 
+  const isBlockedStatus = (s?: FreelancerProfileStatus) =>
+    s === "suspended" || s === "rejected";
+
   const [checkingFreelancer, setCheckingFreelancer] = useState(
     requiredRole === "freelancer" &&
       requireApprovedFreelancer &&
-      cachedOrSessionStatus !== "approved"
+      isBlockedStatus(cachedOrSessionStatus)
   );
   const [liveStatus, setLiveStatus] = useState<FreelancerProfileStatus | undefined>(
     cachedOrSessionStatus
@@ -52,15 +55,12 @@ export function RoleGuard({
 
     const knownStatus =
       verifiedStatusCache.get(authSession.userId) || authSession.freelancerStatus;
-    if (knownStatus === "approved") {
-      setLiveStatus("approved");
+    if (knownStatus && !isBlockedStatus(knownStatus)) {
+      setLiveStatus(knownStatus);
       setCheckingFreelancer(false);
     }
 
     let active = true;
-    if (knownStatus !== "approved") {
-      setCheckingFreelancer(true);
-    }
 
     fetchMyFreelancerProfile()
       .then((profile) => {
@@ -73,7 +73,7 @@ export function RoleGuard({
             freelancerStatus: profile.status,
           });
         }
-        if (profile.status !== "approved" && pathname !== "/freelancer/onboarding") {
+        if (isBlockedStatus(profile.status) && pathname !== "/freelancer/onboarding") {
           router.replace("/freelancer/onboarding");
           return;
         }
@@ -83,7 +83,7 @@ export function RoleGuard({
         if (!active) return;
         const fallbackStatus = knownStatus || "draft";
         setLiveStatus(fallbackStatus);
-        if (fallbackStatus !== "approved" && pathname !== "/freelancer/onboarding") {
+        if (isBlockedStatus(fallbackStatus) && pathname !== "/freelancer/onboarding") {
           router.replace("/freelancer/onboarding");
           return;
         }
@@ -205,7 +205,7 @@ export function RoleGuard({
   if (
     requiredRole === "freelancer" &&
     requireApprovedFreelancer &&
-    (checkingFreelancer || liveStatus !== "approved")
+    (checkingFreelancer || isBlockedStatus(liveStatus))
   ) {
     return (
       <div className="flex min-h-screen items-center justify-center midnight-ambient p-6">

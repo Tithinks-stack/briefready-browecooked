@@ -129,8 +129,8 @@ export const freelancerSubmitSchema = freelancerDraftSchema
     skillCategories: z
       .array(z.string().trim().min(1))
       .min(1, "Select at least one skill category"),
-    resumePath: z.string().trim().min(1, "Upload your PDF resume before submitting"),
-    resumeFilename: z.string().trim().min(1),
+    resumePath: z.string().trim().optional().default(""),
+    resumeFilename: z.string().trim().optional().default(""),
     projects: z
       .array(projectExperienceSchema)
       .min(1, "Add at least one project experience entry"),
@@ -142,10 +142,22 @@ export const freelancerSubmitSchema = freelancerDraftSchema
     ),
   })
   .refine(
-    (data) =>
-      Boolean(data.githubUrl?.trim() || data.portfolioUrl?.trim() || data.linkedinUrl?.trim()),
+    (data) => Boolean(data.resumePath?.trim() || data.resumeUrl?.trim()),
     {
-      message: "Provide at least one portfolio, GitHub, or LinkedIn URL",
+      message: "Upload your PDF resume before submitting",
+      path: ["resumePath"],
+    }
+  )
+  .refine(
+    (data) =>
+      Boolean(
+        data.githubUrl?.trim() ||
+          data.portfolioUrl?.trim() ||
+          data.linkedinUrl?.trim() ||
+          (data.otherLinks?.length || 0) > 0
+      ),
+    {
+      message: "Provide at least one portfolio, GitHub, LinkedIn, or reference URL",
       path: ["portfolioUrl"],
     }
   );
@@ -173,17 +185,22 @@ export function computeFreelancerCompletion(
   const skills = Boolean(
     (profile.skills?.length || 0) >= 1 && (profile.skillCategories?.length || 0) >= 1
   );
-  const resume = Boolean(profile.resumePath?.trim() && profile.resumeFilename?.trim());
+  const resume = Boolean(
+    (profile.resumePath?.trim() && profile.resumeFilename?.trim()) ||
+      profile.resumeUrl?.trim()
+  );
   const portfolio = Boolean(
     profile.githubUrl?.trim() ||
       profile.portfolioUrl?.trim() ||
-      profile.linkedinUrl?.trim()
+      profile.linkedinUrl?.trim() ||
+      (profile.otherLinks?.length || 0) >= 1
   );
   const projects = Boolean((profile.projects?.length || 0) >= 1);
   const rate = Boolean(
     profile.pricingType &&
-      typeof profile.startingRate === "number" &&
-      profile.startingRate > 0 &&
+      profile.startingRate !== null &&
+      profile.startingRate !== undefined &&
+      Number(profile.startingRate) > 0 &&
       profile.currency?.trim()
   );
 

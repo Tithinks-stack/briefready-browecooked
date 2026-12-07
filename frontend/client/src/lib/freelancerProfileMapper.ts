@@ -30,7 +30,7 @@ export function mapDbRowsToOnboardingProfile(
     userId: String(row.user_id),
     fullName: String(row.full_name || ""),
     professionalHeadline: String(row.professional_headline || ""),
-    avatarUrl: undefined,
+    avatarUrl: row.avatar_url ? String(row.avatar_url) : undefined,
     avatarPath: row.avatar_path ? String(row.avatar_path) : undefined,
     contactEmail: String(row.contact_email || ""),
     shortBio: String(row.short_bio || ""),

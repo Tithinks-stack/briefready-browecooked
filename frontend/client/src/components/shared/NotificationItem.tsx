@@ -11,7 +11,10 @@ import {
   MessageSquare,
   ShieldAlert,
   Sparkles,
+  TrendingUp,
+  UserCheck,
   Users,
+  XCircle,
 } from "lucide-react";
 import { AppNotification, NotificationType } from "@/types";
 import { cn, formatRelativeDate } from "@/lib/utils";
@@ -27,6 +30,10 @@ const ICON_MAP: Record<NotificationType, React.ElementType> = {
   change_requested: MessageSquare,
   milestone_approved: CheckCircle2,
   scope_change_requested: ShieldAlert,
+  project_appointed: UserCheck,
+  appointment_approved: CheckCircle2,
+  appointment_declined: XCircle,
+  progress_logged: TrendingUp,
 };
 
 interface NotificationItemProps {
