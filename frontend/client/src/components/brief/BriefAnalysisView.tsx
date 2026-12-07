@@ -14,7 +14,9 @@ import {
 import { ClientAppShell } from "@/components/layout/ClientAppShell";
 import { BriefClarityIndicator } from "@/components/brief/BriefClarityIndicator";
 import { BriefRequirementCard } from "@/components/brief/BriefRequirementCard";
+import { DeliverablesChecklistSection } from "@/components/brief/DeliverablesChecklistSection";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { deriveDeliverablesChecklist } from "@/services/briefAnalysisService";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -64,6 +66,16 @@ export function BriefAnalysisView({ projectId }: { projectId?: string }) {
   const confirmed = project.requirements.filter((r) => r.category === "confirmed");
   const unclear = project.requirements.filter((r) => r.category === "unclear");
   const missing = project.requirements.filter((r) => r.category === "missing");
+  const openQuestionsCount = project.clarifications.filter((c) => !c.answer?.trim()).length;
+  const checklistItems =
+    project.deliverablesChecklist ||
+    deriveDeliverablesChecklist({
+      projectId: project.id,
+      originalBrief: project.originalBriefText,
+      requirements: project.requirements,
+      clarifications: project.clarifications,
+      expectedDeliverables: project.expectedDeliverables,
+    });
 
   const handleProjectSwitch = (id: string) => {
     setSelectedId(id);
@@ -80,15 +92,15 @@ export function BriefAnalysisView({ projectId }: { projectId?: string }) {
     setEditingBrief(false);
     notify({
       title: "Original brief updated",
-      description: "Re-ran brief extraction with updated verbatim quotes.",
+      description: "Updated requirements, clarification questions, and deliverables checklist.",
       variant: "success",
     });
   };
 
   return (
     <ClientAppShell
-      title="AI Brief Analysis"
-      subtitle={`Requirement audit & quote verification · ${project.title}`}
+      title="Project Brief Summary"
+      subtitle={`What's clear, what needs confirming, and expected deliverables · ${project.title}`}
     >
       <div className="space-y-6">
         {/* Top Project Context & Actions */}
@@ -126,7 +138,9 @@ export function BriefAnalysisView({ projectId }: { projectId?: string }) {
               <Link href={`/projects/${project.id}/clarifications`}>
                 <CircleHelp className="h-4 w-4 text-[#FBBF24]" />
                 <span>
-                  Answer Clarifications ({project.clarifications.filter((c) => !c.answer).length})
+                  {openQuestionsCount > 0
+                    ? `Answer Questions (${openQuestionsCount} Open)`
+                    : `Clarification Q&A (${project.clarifications.length})`}
                 </span>
               </Link>
             </Button>
@@ -143,7 +157,7 @@ export function BriefAnalysisView({ projectId }: { projectId?: string }) {
         <BriefClarityIndicator
           clarityScore={project.clarityScore}
           requirements={project.requirements}
-          isMockedAi={false}
+          clarifications={project.clarifications}
         />
 
         {/* Original Client Request (Editable) */}
@@ -152,7 +166,7 @@ export function BriefAnalysisView({ projectId }: { projectId?: string }) {
             <div>
               <CardTitle className="text-base">Original Client Brief</CardTitle>
               <p className="text-xs text-[#929DB3] mt-0.5">
-                Source of truth for verbatim Confirmed quotes. Editing re-evaluates extraction.
+                Your exact words stay untouched as the source of truth. Editing updates the checklist and questions automatically.
               </p>
             </div>
             {!editingBrief && (
@@ -198,6 +212,13 @@ export function BriefAnalysisView({ projectId }: { projectId?: string }) {
             )}
           </CardContent>
         </Card>
+
+        {/* Deliverables Checklist */}
+        <DeliverablesChecklistSection
+          projectId={project.id}
+          items={checklistItems}
+          clarificationsHref={`/projects/${project.id}/clarifications`}
+        />
 
         {/* Categorized Requirements Tabs */}
         <Tabs defaultValue="all">

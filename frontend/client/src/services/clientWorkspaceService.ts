@@ -1,5 +1,5 @@
-import { API_CONFIG } from "@/services/apiConfig";
-import {
+import { API_CONFIG } from "./apiConfig";
+import type {
   ActivityEvent,
   AppNotification,
   ClientProfile,
@@ -9,7 +9,7 @@ import {
   Project,
   ReviewScreenshot,
   VisualAnnotation,
-} from "@/types";
+} from "../types";
 
 export interface ClientWorkspaceSnapshot {
   profile: ClientProfile;

@@ -20,6 +20,7 @@ import {
 import { ClientAppShell } from "@/components/layout/ClientAppShell";
 import { ProjectStatusBadge } from "@/components/shared/ProjectStatusBadge";
 import { BriefRequirementCard } from "@/components/brief/BriefRequirementCard";
+import { DeliverablesChecklistSection } from "@/components/brief/DeliverablesChecklistSection";
 import { MilestoneCard } from "@/components/milestones/MilestoneCard";
 import { MilestoneTimeline } from "@/components/milestones/MilestoneTimeline";
 import { TeamMemberCard } from "@/components/projects/TeamMemberCard";
@@ -32,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useClientStore } from "@/hooks/useClientStore";
+import { deriveDeliverablesChecklist } from "@/services/briefAnalysisService";
 import { useMidnightToast } from "@/components/ui/toast";
 import { formatRelativeDate, formatShortDate } from "@/lib/utils";
 
@@ -288,6 +290,21 @@ export default function ProjectWorkspacePage({
                 </div>
               </CardContent>
             </Card>
+
+            <DeliverablesChecklistSection
+              projectId={project.id}
+              items={
+                project.deliverablesChecklist ||
+                deriveDeliverablesChecklist({
+                  projectId: project.id,
+                  originalBrief: project.originalBriefText,
+                  requirements: project.requirements,
+                  clarifications: project.clarifications,
+                  expectedDeliverables: project.expectedDeliverables,
+                })
+              }
+              clarificationsHref={`/projects/${project.id}/clarifications`}
+            />
 
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-[#F4F6FC]">

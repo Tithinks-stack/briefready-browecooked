@@ -81,13 +81,34 @@ export interface BriefRequirement {
   title: string;
   description: string;
   category: RequirementCategory;
-  /** Exact verbatim quote from original client brief — mandatory for "confirmed" items */
+  /** Exact verbatim quote from original client brief or explicit clarification answer */
   supportingQuote?: string;
   /** Explanation of ambiguity or gap for "unclear" / "missing" items */
   clarificationNote?: string;
   /** Optional AI suggestion clearly marked as non-confirmed */
   aiSuggestion?: string;
   domainTag: string;
+  /** Traceability when resolved or refined via client clarification Q&A */
+  clarificationAnswer?: string;
+  resolvedByClarificationId?: string;
+}
+
+export type DeliverableChecklistStatus =
+  | "confirmed"
+  | "needs_confirmation"
+  | "suggested";
+
+export interface DeliverableChecklistItem {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  status: DeliverableChecklistStatus;
+  relatedRequirementId?: string;
+  relatedRequirementTitle?: string;
+  supportingQuote?: string;
+  clarificationQuestionId?: string;
+  requiresClarification?: boolean;
 }
 
 export interface ClarificationQuestion {
@@ -295,6 +316,7 @@ export interface Project {
   isMockedAiAnalysis: boolean;
   requirements: BriefRequirement[];
   clarifications: ClarificationQuestion[];
+  deliverablesChecklist?: DeliverableChecklistItem[];
   shortlistedFreelancerIds: string[];
   selectedFreelancerId?: string;
   teamRoster: TeamMember[];

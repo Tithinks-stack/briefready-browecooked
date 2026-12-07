@@ -100,19 +100,11 @@ const DEFAULT_CLIENT_WIDGETS: WidgetLayoutConfig[] = [
 ];
 
 export default function ClientDashboardPage() {
-<<<<<<< HEAD
-  const { authSession, profile, projects, freelancers, notifications } = useClientStore();
-  const displayName = authSession?.displayName || profile.name || "User";
-  const userKey = (authSession?.userId || profile.id || profile.email || "client").toLowerCase();
-  const layoutStorageKey = `briefready_client_layout_${userKey}`;
-  const notesStorageKey = `briefready_client_notes_${userKey}`;
-=======
   const { authSession, profile, projects, freelancers, notifications } =
     useClientStore();
   const userKey = (authSession?.userId || profile.email || profile.id || "client").toLowerCase();
   const layoutStorageKey = `briefready_client_layout_v2_${userKey}`;
   const notesStorageKey = `briefready_client_notes_v2_${userKey}`;
->>>>>>> backend
 
   const [widgets, setWidgets] = useState<WidgetLayoutConfig[]>(DEFAULT_CLIENT_WIDGETS);
   const [loadedLayoutKey, setLoadedLayoutKey] = useState("");
@@ -483,18 +475,10 @@ export default function ClientDashboardPage() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg sm:text-xl font-bold text-[var(--br-text)]">
-<<<<<<< HEAD
-                  {getGreeting()}, {displayName.split(" ")[0]}
-                </h2>
-                <Badge variant="violet" className="text-[10px]">
-                  <Sparkles className="h-3 w-3" />
-                  {authSession?.isDemo ? "Judging Demo" : "Verified Account"}
-=======
                   {getGreeting()}, {displayName}
                 </h2>
                 <Badge variant="violet" className="text-[10px]">
                   {displayName}
->>>>>>> backend
                 </Badge>
               </div>
               <p className="text-xs text-[var(--br-muted)] flex flex-wrap items-center gap-1.5 mt-0.5">

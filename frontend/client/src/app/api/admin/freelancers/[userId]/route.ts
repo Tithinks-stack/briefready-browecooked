@@ -8,7 +8,7 @@ import {
 import {
   createResumeSignedUrl,
   mapDbRowsToOnboardingProfile,
-} from "@/app/api/freelancer/profile/route";
+} from "@/lib/freelancerProfileMapper";
 
 const adminActionSchema = z.discriminatedUnion("action", [
   z.object({

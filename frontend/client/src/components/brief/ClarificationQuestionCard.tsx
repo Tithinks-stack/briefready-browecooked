@@ -45,7 +45,7 @@ export function ClarificationQuestionCard({
             <div className="flex flex-wrap items-center gap-2">
               {priorityBadge}
               <Badge variant="violet">
-                From {item.sourceCategory === "unclear" ? "Unclear Item" : "Missing Spec"}
+                {item.sourceCategory === "unclear" ? "Needs Clarification" : "Missing Detail"}
               </Badge>
               {item.answer && (
                 <Badge variant="success">

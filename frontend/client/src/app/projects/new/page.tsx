@@ -58,14 +58,9 @@ export default function CreateProjectWizardPage() {
   const [refLabel, setRefLabel] = useState("");
   const [refUrl, setRefUrl] = useState("");
   const [attachments, setAttachments] = useState<ProjectAttachment[]>([]);
-  const [deliverables, setDeliverables] = useState<string[]>([
-    "Interactive Next.js prototype",
-    "Responsive desktop & mobile views",
-  ]);
+  const [deliverables, setDeliverables] = useState<string[]>([]);
   const [newDeliverable, setNewDeliverable] = useState("");
-  const [constraints, setConstraints] = useState<string[]>([
-    "Next.js App Router + TypeScript",
-  ]);
+  const [constraints, setConstraints] = useState<string[]>([]);
   const [newConstraint, setNewConstraint] = useState("");
   const [targetStartDate, setTargetStartDate] = useState("2026-12-12");
   const [targetEndDate, setTargetEndDate] = useState("2027-01-16");
@@ -78,14 +73,10 @@ export default function CreateProjectWizardPage() {
       setStepError("Please provide a project title (at least 4 characters).");
       return false;
     }
-    if (step === 2 && originalBriefText.trim().length < 30) {
+    if (step === 2 && originalBriefText.trim().length < 20) {
       setStepError(
-        "Please describe your project goals in at least 30 characters so AI Brief Analysis can extract confirmed quotes."
+        "Please describe what you want built in at least 20 characters so we can review your brief."
       );
-      return false;
-    }
-    if (step === 4 && deliverables.length === 0) {
-      setStepError("Add at least one expected deliverable.");
       return false;
     }
     return true;
@@ -415,12 +406,12 @@ export default function CreateProjectWizardPage() {
                 {step === 4 && (
                   <div className="space-y-5">
                     <div className="space-y-3">
-                      <Label>Expected Deliverables</Label>
+                      <Label>Expected Deliverables (Optional)</Label>
                       <div className="flex gap-2">
                         <Input
                           value={newDeliverable}
                           onChange={(e) => setNewDeliverable(e.target.value)}
-                          placeholder="Add deliverable (e.g., Admin permission matrix UI)"
+                          placeholder="Add deliverable (e.g., Booking form, Company website, Mobile view)"
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
@@ -455,12 +446,12 @@ export default function CreateProjectWizardPage() {
                     </div>
 
                     <div className="space-y-3">
-                      <Label>Technical &amp; Compliance Constraints</Label>
+                      <Label>Preferences or Special Requirements (Optional)</Label>
                       <div className="flex gap-2">
                         <Input
                           value={newConstraint}
                           onChange={(e) => setNewConstraint(e.target.value)}
-                          placeholder="Add constraint (e.g., WCAG AA contrast, SOC2 logging)"
+                          placeholder="Add any preference (e.g., Easy for non-technical team to update, Fast loading)"
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();

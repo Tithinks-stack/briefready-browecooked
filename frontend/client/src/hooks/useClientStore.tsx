@@ -9,7 +9,9 @@ import React, {
   useState,
 } from "react";
 import {
+  applyClarificationAnswerToProject,
   generateMockAnnotationInterpretation,
+  reanalyzeEditedProjectBrief,
   runMockBriefAnalysis,
 } from "@/services/briefAnalysisService";
 import {
@@ -652,6 +654,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       isMockedAiAnalysis: false,
       requirements: analysis.requirements,
       clarifications: analysis.clarifications,
+      deliverablesChecklist: analysis.deliverablesChecklist,
       shortlistedFreelancerIds: freelancers.slice(0, 5).map((f) => f.id),
       teamRoster: [],
       milestones: [],
@@ -686,18 +689,10 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     setProjects((prev) =>
       prev.map((proj) => {
         if (proj.id !== projectId) return proj;
-        const analysis = runMockBriefAnalysis(
-          projectId,
-          newBriefText,
-          proj.expectedDeliverables,
-          proj.technicalConstraints
-        );
+        const patch = reanalyzeEditedProjectBrief(proj, newBriefText);
         const updated: Project = {
           ...proj,
-          originalBriefText: newBriefText,
-          updatedAt: new Date().toISOString(),
-          requirements: analysis.requirements,
-          clarityScore: analysis.clarityScore,
+          ...patch,
         };
         void syncProjectToSupabase(updated, authSession?.userId);
         return updated;
@@ -717,18 +712,10 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
       prev.map((proj) => {
         if (proj.id !== projectId) return proj;
         projectTitle = proj.title;
-        const updatedClarifications = proj.clarifications.map((c) =>
-          c.id === clarificationId
-            ? { ...c, answer, answeredAt: new Date().toISOString() }
-            : c
-        );
-        const answeredCount = updatedClarifications.filter((c) => Boolean(c.answer)).length;
-        const clarityBoost = Math.min(96, proj.clarityScore + 6);
+        const patch = applyClarificationAnswerToProject(proj, clarificationId, answer);
         const updated: Project = {
           ...proj,
-          clarifications: updatedClarifications,
-          clarityScore: answeredCount > 0 ? clarityBoost : proj.clarityScore,
-          updatedAt: new Date().toISOString(),
+          ...patch,
         };
         void syncProjectToSupabase(updated, authSession?.userId);
         return updated;

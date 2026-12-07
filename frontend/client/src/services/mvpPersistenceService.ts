@@ -1,3 +1,4 @@
+import { deriveDeliverablesChecklist } from "@/services/briefAnalysisService";
 import {
   createEmptyClientProfile,
   createEmptyFreelancerProfile,
@@ -300,6 +301,26 @@ export async function fetchDynamicWorkspaceFromSupabase(
     const projects: Project[] = projectRows.map((row: Record<string, unknown>) => {
       const ext = (row.extended_data as Record<string, unknown> | undefined) || {};
       const pid = String(row.id);
+      const originalBriefText = String(row.original_brief_text || "");
+      const expectedDeliverables = Array.isArray(ext.expectedDeliverables)
+        ? (ext.expectedDeliverables as string[])
+        : [];
+      const requirements = Array.isArray(ext.requirements)
+        ? (ext.requirements as Project["requirements"])
+        : [];
+      const clarifications = Array.isArray(ext.clarifications)
+        ? (ext.clarifications as Project["clarifications"])
+        : [];
+      const deliverablesChecklist = Array.isArray(ext.deliverablesChecklist)
+        ? (ext.deliverablesChecklist as Project["deliverablesChecklist"])
+        : deriveDeliverablesChecklist({
+            projectId: pid,
+            originalBrief: originalBriefText,
+            requirements,
+            clarifications,
+            expectedDeliverables,
+          });
+
       return {
         id: pid,
         title: String(row.title || "Untitled Project"),
@@ -314,11 +335,9 @@ export async function fetchDynamicWorkspaceFromSupabase(
         targetStartDate: String(row.target_start_date || ""),
         targetEndDate: String(row.target_end_date || ""),
         cadence: String(row.cadence || "Weekly milestone review"),
-        originalBriefText: String(row.original_brief_text || ""),
+        originalBriefText,
         summary: String(row.summary || ""),
-        expectedDeliverables: Array.isArray(ext.expectedDeliverables)
-          ? (ext.expectedDeliverables as string[])
-          : [],
+        expectedDeliverables,
         technicalConstraints: Array.isArray(ext.technicalConstraints)
           ? (ext.technicalConstraints as string[])
           : [],
@@ -331,12 +350,9 @@ export async function fetchDynamicWorkspaceFromSupabase(
         clarityScore: Number(row.clarity_score ?? 85),
         isMockedAiAnalysis:
           typeof ext.isMockedAiAnalysis === "boolean" ? ext.isMockedAiAnalysis : false,
-        requirements: Array.isArray(ext.requirements)
-          ? (ext.requirements as Project["requirements"])
-          : [],
-        clarifications: Array.isArray(ext.clarifications)
-          ? (ext.clarifications as Project["clarifications"])
-          : [],
+        requirements,
+        clarifications,
+        deliverablesChecklist,
         shortlistedFreelancerIds: Array.isArray(ext.shortlistedFreelancerIds)
           ? (ext.shortlistedFreelancerIds as string[])
           : [],
@@ -566,6 +582,7 @@ export async function syncProjectToSupabase(
       attachments: project.attachments,
       requirements: project.requirements,
       clarifications: project.clarifications,
+      deliverablesChecklist: project.deliverablesChecklist || [],
       shortlistedFreelancerIds: project.shortlistedFreelancerIds,
       selectedFreelancerId: project.selectedFreelancerId,
       teamRoster: project.teamRoster,

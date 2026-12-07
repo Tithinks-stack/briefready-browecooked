@@ -69,7 +69,7 @@ export default function FreelancerProjectWorkspacePage({
   return (
     <FreelancerAppShell
       title={project.title}
-      subtitle={`Shared Delivery Workspace · Client: ${project.clientName || "Elena Vance"}`}
+      subtitle={`Shared Delivery Workspace · Client: ${project.clientName || "Assigned Client"}`}
     >
       <div className="space-y-6">
         {/* Header Card */}

@@ -98,17 +98,11 @@ export default function MessagesPage() {
 
           <div className="flex-1 space-y-2 overflow-y-auto">
             {filteredConversations.length === 0 ? (
-<<<<<<< HEAD
-              <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4 text-center text-xs text-[#929DB3]">
-                {conversations.length === 0
-                  ? "No authorized conversations yet for this account."
-                  : "No conversations match your search."}
-              </div>
-=======
               <p className="py-8 text-center text-xs text-[#929DB3]">
-                No conversations yet. Messages appear automatically once a specialist is assigned to a project.
+                {conversations.length === 0
+                  ? "No conversations yet. Messages appear automatically once a specialist is assigned to a project."
+                  : "No conversations match your search."}
               </p>
->>>>>>> backend
             ) : (
               filteredConversations.map((conv) => {
               const isSelected = conv.id === activeConversation?.id;

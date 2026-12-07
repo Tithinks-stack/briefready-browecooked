@@ -3,7 +3,7 @@ import { requireAdminUser } from "@/lib/supabaseServer";
 import {
   createResumeSignedUrl,
   mapDbRowsToOnboardingProfile,
-} from "@/app/api/freelancer/profile/route";
+} from "@/lib/freelancerProfileMapper";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminUser(req);

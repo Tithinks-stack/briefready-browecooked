@@ -52,12 +52,12 @@ export function BriefRequirementCard({
               ) : isUnclear ? (
                 <Badge variant="warning">
                   <CircleHelp className="h-3 w-3" />
-                  <span>Unclear · Needs Clarification</span>
+                  <span>Needs Clarification</span>
                 </Badge>
               ) : (
                 <Badge variant="destructive">
                   <AlertCircle className="h-3 w-3" />
-                  <span>Missing Specification</span>
+                  <span>What We Still Need to Know</span>
                 </Badge>
               )}
               <Badge variant="secondary">{requirement.domainTag}</Badge>
@@ -90,7 +90,11 @@ export function BriefRequirementCard({
               <div className="rounded-xl border border-[#34D399]/25 bg-[#34D399]/[0.06] p-3.5">
                 <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#34D399]">
                   <Quote className="h-3 w-3" />
-                  <span>Exact Supporting Quote from Original Brief</span>
+                  <span>
+                    {requirement.resolvedByClarificationId
+                      ? "Confirmed Source / Clarification Evidence"
+                      : "Exact Quote from Your Brief"}
+                  </span>
                 </div>
                 <p className="text-xs sm:text-sm italic text-[#F4F6FC] leading-relaxed">
                   &ldquo;{requirement.supportingQuote}&rdquo;
@@ -98,10 +102,22 @@ export function BriefRequirementCard({
               </div>
             )}
 
+            {requirement.clarificationAnswer &&
+              requirement.clarificationAnswer !== requirement.supportingQuote && (
+                <div className="rounded-xl border border-[#34D399]/20 bg-[#34D399]/[0.04] p-3.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#34D399] mb-1">
+                    Confirmed in Clarification Q&amp;A
+                  </p>
+                  <p className="text-xs text-[#F4F6FC] leading-relaxed">
+                    {requirement.clarificationAnswer}
+                  </p>
+                </div>
+              )}
+
             {!isConfirmed && requirement.clarificationNote && (
               <div className="rounded-xl border border-white/[0.09] bg-[#0D1425]/70 p-3.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#929DB3] mb-1">
-                  Why Clarification Is Needed
+                  Why This Matters
                 </p>
                 <p className="text-xs text-[#F4F6FC]/90 leading-relaxed">
                   {requirement.clarificationNote}
@@ -113,7 +129,7 @@ export function BriefRequirementCard({
               <div className="rounded-xl border border-[#A78BFA]/25 bg-[#A78BFA]/[0.07] p-3.5">
                 <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#C4B5FD]">
                   <Sparkles className="h-3 w-3" />
-                  <span>AI Suggestion (Unconfirmed — Requires Client Confirmation)</span>
+                  <span>Suggested Option (Not Confirmed Yet)</span>
                 </p>
                 <p className="text-xs text-[#E2E8F0] leading-relaxed">
                   {requirement.aiSuggestion}
