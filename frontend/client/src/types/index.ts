@@ -322,6 +322,24 @@ export interface ChatMessage {
   attachmentName?: string;
 }
 
+export interface ChatContactProjectLink {
+  projectId: string;
+  projectTitle: string;
+  relation: "appointed" | "shortlisted" | "roster";
+}
+
+export interface ChatContact {
+  id: string;
+  name: string;
+  email?: string;
+  role: "client" | "freelancer";
+  title: string;
+  company?: string;
+  avatarColor: string;
+  skills?: string[];
+  boundProjects: ChatContactProjectLink[];
+}
+
 export interface ClientSummary {
   id: string;
   name: string;

@@ -255,22 +255,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: updErr.message }, { status: 500 });
     }
 
-    // Ensure conversation thread exists
+    // Ensure conversation thread exists in public.conversations
     const convId = `conv-${projectId}-${freelancerId}`;
-    await db.from("workspace_conversations").upsert({
+    const clientDisplayName = String(projectRow.client_name || user.fullName || "Client");
+    await db.from("conversations").upsert({
       id: convId,
       project_id: projectId,
       project_title: String(projectRow.title),
       client_id: String(projectRow.client_id || user.id),
       freelancer_id: freelancerId,
-      participant_name: freelancerName,
-      participant_title: freelancerTitle,
-      participant_avatar_color: avatarColor,
-      unread_count: 0,
+      client_name: clientDisplayName,
+      freelancer_name: freelancerName,
+      freelancer_title: freelancerTitle,
+      avatar_color: avatarColor,
+      client_unread_count: 0,
+      freelancer_unread_count: 0,
       last_message_at: nowIso,
+      is_demo: false,
     });
 
-    const clientDisplayName = String(projectRow.client_name || user.fullName || "Client");
     const projectTitle = String(projectRow.title || "Project");
 
     // Notify both the freelancer (needs approval) and log client activity

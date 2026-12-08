@@ -22,7 +22,10 @@ import {
 import {
   apiAppointFreelancer,
   apiEnsureConversation,
+  apiFetchMessagesAndContacts,
   apiLogFreelancerProgress,
+  apiMarkConversationRead,
+  apiMessageAction,
   apiRespondToAppointment,
   apiSendMessage,
   apiToggleShortlist,
@@ -51,6 +54,8 @@ import {
   AnnotationStatus,
   AppNotification,
   AuthSession,
+  ChatContact,
+  ChatMessage,
   ClientProfile,
   Conversation,
   FreelancerCandidate,
@@ -115,6 +120,7 @@ interface ClientStoreContextValue {
   screenshots: ReviewScreenshot[];
   annotations: VisualAnnotation[];
   conversations: Conversation[];
+  chatContacts: ChatContact[];
   notifications: AppNotification[];
   activityFeed: ActivityEvent[];
 
@@ -193,8 +199,31 @@ interface ClientStoreContextValue {
     editedSummary?: string
   ) => void;
 
-  sendMessage: (conversationId: string, content: string, attachmentName?: string) => void;
-  ensureProjectConversation: (projectId: string, freelancerId?: string) => Promise<string | null>;
+  sendMessage: (
+    conversationId: string,
+    content: string,
+    attachmentName?: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  ensureProjectConversation: (
+    projectId?: string,
+    freelancerId?: string,
+    clientId?: string
+  ) => Promise<string | null>;
+  refreshMessages: () => Promise<void>;
+  voteChatPoll: (
+    conversationId: string,
+    messageId: string,
+    optionId: string
+  ) => Promise<boolean>;
+  reactToChatMessage: (
+    conversationId: string,
+    messageId: string,
+    emoji: string
+  ) => Promise<boolean>;
+  pinChatMessage: (
+    conversationId: string,
+    messageId: string
+  ) => Promise<boolean>;
   markConversationRead: (conversationId: string) => void;
   markNotificationRead: (notificationId: string) => void;
   markAllNotificationsRead: () => void;
@@ -232,6 +261,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
   const [screenshots, setScreenshots] = useState<ReviewScreenshot[]>([]);
   const [annotations, setAnnotations] = useState<VisualAnnotation[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [chatContacts, setChatContacts] = useState<ChatContact[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [activityFeed, setActivityFeed] = useState<ActivityEvent[]>([]);
 
@@ -283,6 +313,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
         setScreenshots([]);
         setAnnotations([]);
         setConversations([]);
+        setChatContacts([]);
         setNotifications([]);
         setActivityFeed([]);
       }
@@ -361,6 +392,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
             setNotifications(slice.notifications);
             setActivityFeed(slice.activityFeed);
             setConversations(slice.conversations);
+            setChatContacts(slice.chatContacts);
           } finally {
             setTimeout(() => {
               isApplyingExternalSyncRef.current = false;
@@ -508,7 +540,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
             )
             .on(
               "postgres_changes",
-              { event: "*", schema: "public", table: "workspace_conversations" },
+              { event: "*", schema: "public", table: "conversations" },
               async () => {
                 if (active && authSessionRef.current) {
                   await hydrateForSession(authSessionRef.current);
@@ -517,7 +549,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
             )
             .on(
               "postgres_changes",
-              { event: "*", schema: "public", table: "workspace_messages" },
+              { event: "*", schema: "public", table: "messages" },
               async () => {
                 if (active && authSessionRef.current) {
                   await hydrateForSession(authSessionRef.current);
@@ -617,6 +649,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     setScreenshots([]);
     setAnnotations([]);
     setConversations([]);
+    setChatContacts([]);
     setNotifications([]);
     setActivityFeed([]);
   };
@@ -1601,17 +1634,46 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     }
   };
 
+  const refreshMessages = useCallback(async () => {
+    if (!supabaseConfigured || authSessionRef.current?.mode !== "supabase") {
+      return;
+    }
+    const res = await apiFetchMessagesAndContacts();
+    if (res.conversations) {
+      setConversations(res.conversations);
+    }
+    if (res.contacts) {
+      setChatContacts(res.contacts);
+    }
+  }, [supabaseConfigured]);
+
   const ensureProjectConversation = async (
-    projectId: string,
-    freelancerId?: string
+    projectId?: string,
+    freelancerId?: string,
+    clientId?: string
   ): Promise<string | null> => {
-    const existing = conversations.find((c) => c.projectId === projectId);
+    const existing = conversations.find((c) => {
+      if (projectId) {
+        return (
+          c.projectId === projectId &&
+          (!freelancerId || c.freelancerId === freelancerId)
+        );
+      }
+      return (
+        !c.projectId &&
+        (!freelancerId || c.freelancerId === freelancerId) &&
+        (!clientId || c.clientId === clientId)
+      );
+    });
     if (existing) return existing.id;
 
     if (supabaseConfigured && authSession?.mode === "supabase") {
-      const res = await apiEnsureConversation(projectId, freelancerId);
+      const res = await apiEnsureConversation(projectId, freelancerId, clientId);
       if (res.conversations) {
         setConversations(res.conversations);
+      }
+      if (res.contacts) {
+        setChatContacts(res.contacts);
       }
       if (res.conversationId) {
         return res.conversationId;
@@ -1620,18 +1682,38 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     return null;
   };
 
-  const sendMessage = (
+  const replaceMessageInConversation = (
+    conversationId: string,
+    targetMessageId: string,
+    nextMessage: ChatMessage
+  ) => {
+    setConversations((prev) =>
+      prev.map((conv) =>
+        conv.id === conversationId
+          ? {
+              ...conv,
+              messages: conv.messages.map((m) =>
+                m.id === targetMessageId ? nextMessage : m
+              ),
+            }
+          : conv
+      )
+    );
+  };
+
+  const sendMessage = async (
     conversationId: string,
     content: string,
     attachmentName?: string
-  ) => {
+  ): Promise<{ ok: boolean; error?: string }> => {
     const isFreelancer = authSession?.role === "freelancer";
     const senderName = isFreelancer
       ? freelancerProfile.fullName || authSession?.displayName || "Specialist"
       : profile.name || authSession?.displayName || "Client";
+    const tempId = `msg-temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
-    const newMsg = {
-      id: `msg-${Date.now()}`,
+    const newMsg: ChatMessage = {
+      id: tempId,
       senderId: authSession?.userId || (isFreelancer ? freelancerProfile.id : profile.id),
       senderName,
       senderRole: (isFreelancer ? "specialist" : "client") as "client" | "specialist",
@@ -1653,14 +1735,78 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     );
 
     if (supabaseConfigured && authSession?.mode === "supabase") {
-      void apiSendMessage(conversationId, content, attachmentName).then((res) => {
-        if (!res.ok) {
-          void syncMessageToSupabase(conversationId, newMsg);
-        }
-      });
-    } else {
-      void syncMessageToSupabase(conversationId, newMsg);
+      const res = await apiSendMessage(conversationId, content, attachmentName);
+      if (res.ok && res.message) {
+        replaceMessageInConversation(conversationId, tempId, res.message);
+        return { ok: true };
+      }
+      setConversations((prev) =>
+        prev.map((conv) =>
+          conv.id === conversationId
+            ? {
+                ...conv,
+                messages: conv.messages.filter((m) => m.id !== tempId),
+              }
+            : conv
+        )
+      );
+      return { ok: false, error: res.error || "Failed to send message" };
     }
+
+    await syncMessageToSupabase(conversationId, newMsg);
+    return { ok: true };
+  };
+
+  const voteChatPoll = async (
+    conversationId: string,
+    messageId: string,
+    optionId: string
+  ): Promise<boolean> => {
+    if (!supabaseConfigured || authSession?.mode !== "supabase") return false;
+    const res = await apiMessageAction("vote_poll", {
+      conversationId,
+      messageId,
+      optionId,
+    });
+    if (res.ok && res.message) {
+      replaceMessageInConversation(conversationId, messageId, res.message);
+      return true;
+    }
+    return false;
+  };
+
+  const reactToChatMessage = async (
+    conversationId: string,
+    messageId: string,
+    emoji: string
+  ): Promise<boolean> => {
+    if (!supabaseConfigured || authSession?.mode !== "supabase") return false;
+    const res = await apiMessageAction("react_message", {
+      conversationId,
+      messageId,
+      emoji,
+    });
+    if (res.ok && res.message) {
+      replaceMessageInConversation(conversationId, messageId, res.message);
+      return true;
+    }
+    return false;
+  };
+
+  const pinChatMessage = async (
+    conversationId: string,
+    messageId: string
+  ): Promise<boolean> => {
+    if (!supabaseConfigured || authSession?.mode !== "supabase") return false;
+    const res = await apiMessageAction("pin_message", {
+      conversationId,
+      messageId,
+    });
+    if (res.ok && res.message) {
+      replaceMessageInConversation(conversationId, messageId, res.message);
+      return true;
+    }
+    return false;
   };
 
   const markConversationRead = (conversationId: string) => {
@@ -1669,6 +1815,9 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
         conv.id === conversationId ? { ...conv, unreadCount: 0 } : conv
       )
     );
+    if (supabaseConfigured && authSession?.mode === "supabase") {
+      void apiMarkConversationRead(conversationId);
+    }
   };
 
   const markNotificationRead = (notificationId: string) => {
@@ -1700,6 +1849,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
     setScreenshots([]);
     setAnnotations([]);
     setConversations([]);
+    setChatContacts([]);
     setNotifications([]);
     setActivityFeed([]);
   };
@@ -1720,6 +1870,7 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
         screenshots,
         annotations,
         conversations,
+        chatContacts,
         notifications,
         activityFeed,
         enterDemoSession,
@@ -1750,6 +1901,10 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
         reviewAnnotationInterpretation,
         sendMessage,
         ensureProjectConversation,
+        refreshMessages,
+        voteChatPoll,
+        reactToChatMessage,
+        pinChatMessage,
         markConversationRead,
         markNotificationRead,
         markAllNotificationsRead,

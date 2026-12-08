@@ -9,6 +9,8 @@ import {
   AnnotationAIInterpretation,
   AppointmentStatus,
   AppNotification,
+  ChatContact,
+  ChatMessage,
   ClientProfile,
   Conversation,
   FreelancerCandidate,
@@ -33,6 +35,7 @@ export interface DynamicWorkspaceSlice {
   notifications: AppNotification[];
   activityFeed: ActivityEvent[];
   conversations: Conversation[];
+  chatContacts: ChatContact[];
 }
 
 export type PersistenceBackend = "supabase" | "local";
@@ -85,6 +88,7 @@ export async function fetchDynamicWorkspaceFromSupabase(
     notifications: [],
     activityFeed: [],
     conversations: [],
+    chatContacts: [],
   };
 
   const client = getSupabaseClient();
@@ -289,6 +293,7 @@ export async function fetchDynamicWorkspaceFromSupabase(
     };
     let apiFreelancerSlice: ApiFreelancerSlice | null = null;
     let apiConversations: Conversation[] | null = null;
+    let apiChatContacts: ChatContact[] = [];
 
     if (typeof window !== "undefined") {
       try {
@@ -313,15 +318,22 @@ export async function fetchDynamicWorkspaceFromSupabase(
                 if (!r.ok) return null;
                 const payload = (await r.json()) as {
                   conversations?: Conversation[];
+                  contacts?: ChatContact[];
                 };
-                return Array.isArray(payload.conversations)
-                  ? payload.conversations
-                  : null;
+                return {
+                  conversations: Array.isArray(payload.conversations)
+                    ? payload.conversations
+                    : null,
+                  contacts: Array.isArray(payload.contacts)
+                    ? payload.contacts
+                    : [],
+                };
               })
               .catch(() => null),
           ]);
           apiFreelancerSlice = freelancerData;
-          apiConversations = messagesData;
+          apiConversations = messagesData?.conversations ?? null;
+          apiChatContacts = messagesData?.contacts ?? [];
         }
       } catch {
         // fall back to direct client queries
@@ -543,8 +555,9 @@ export async function fetchDynamicWorkspaceFromSupabase(
         .limit(50),
       activityQuery,
       client
-        .from("workspace_conversations")
+        .from("conversations")
         .select("*")
+        .eq("is_demo", false)
         .or(`client_id.eq.${userId},freelancer_id.eq.${userId}`)
         .order("last_message_at", { ascending: false }),
     ]);
@@ -580,7 +593,7 @@ export async function fetchDynamicWorkspaceFromSupabase(
     if (!convRes.error && Array.isArray(convRes.data) && convRes.data.length > 0) {
       const convIds = convRes.data.map((c: Record<string, unknown>) => String(c.id));
       const { data: msgData } = await client
-        .from("workspace_messages")
+        .from("messages")
         .select("*")
         .in("conversation_id", convIds)
         .order("created_at", { ascending: true });
@@ -601,20 +614,31 @@ export async function fetchDynamicWorkspaceFromSupabase(
         msgsByConv.set(cid, list);
       }
 
-      conversations = convRes.data.map((row: Record<string, unknown>) => ({
-        id: String(row.id),
-        projectId: String(row.project_id),
-        projectTitle: String(row.project_title),
-        participantName: String(row.participant_name),
-        participantTitle: String(row.participant_title || ""),
-        participantAvatarColor: String(
-          row.participant_avatar_color || "from-indigo-400 to-violet-500"
-        ),
-        participantOnline: true,
-        unreadCount: Number(row.unread_count || 0),
-        lastMessageAt: String(row.last_message_at || new Date().toISOString()),
-        messages: msgsByConv.get(String(row.id)) || [],
-      }));
+      conversations = convRes.data.map((row: Record<string, unknown>) => {
+        const isClientViewer = String(row.client_id || "") === userId;
+        return {
+          id: String(row.id),
+          projectId: String(row.project_id || ""),
+          projectTitle: String(row.project_title || "Direct Collaboration"),
+          clientId: row.client_id ? String(row.client_id) : undefined,
+          freelancerId: row.freelancer_id ? String(row.freelancer_id) : undefined,
+          participantName: isClientViewer
+            ? String(row.freelancer_name || "Freelancer")
+            : String(row.client_name || "Client"),
+          participantTitle: isClientViewer
+            ? String(row.freelancer_title || "Specialist")
+            : "Client",
+          participantAvatarColor: String(
+            row.avatar_color || "from-indigo-400 to-violet-500"
+          ),
+          participantOnline: true,
+          unreadCount: isClientViewer
+            ? Number(row.client_unread_count || 0)
+            : Number(row.freelancer_unread_count || 0),
+          lastMessageAt: String(row.last_message_at || new Date().toISOString()),
+          messages: msgsByConv.get(String(row.id)) || [],
+        };
+      });
     }
 
     const firstError =
@@ -648,6 +672,7 @@ export async function fetchDynamicWorkspaceFromSupabase(
         notifications,
         activityFeed,
         conversations: finalConversations,
+        chatContacts: apiChatContacts,
       },
       backend: "supabase",
       error: firstError,
@@ -874,18 +899,19 @@ export async function syncConversationToSupabase(
   freelancerId?: string
 ): Promise<void> {
   const client = getSupabaseClient();
-  if (!client) return;
-  await client.from("workspace_conversations").upsert({
+  if (!client || !clientId || !freelancerId) return;
+  await client.from("conversations").upsert({
     id: conv.id,
-    project_id: conv.projectId,
-    project_title: conv.projectTitle,
-    client_id: clientId || null,
-    freelancer_id: freelancerId || null,
-    participant_name: conv.participantName,
-    participant_title: conv.participantTitle,
-    participant_avatar_color: conv.participantAvatarColor,
-    unread_count: conv.unreadCount,
+    project_id: conv.projectId || null,
+    project_title: conv.projectTitle || "Direct Collaboration",
+    client_id: clientId,
+    freelancer_id: freelancerId,
+    freelancer_name: conv.participantName,
+    freelancer_title: conv.participantTitle,
+    avatar_color: conv.participantAvatarColor,
+    client_unread_count: conv.unreadCount,
     last_message_at: conv.lastMessageAt,
+    is_demo: false,
   });
 }
 
@@ -895,7 +921,7 @@ export async function syncMessageToSupabase(
 ): Promise<void> {
   const client = getSupabaseClient();
   if (!client) return;
-  await client.from("workspace_messages").upsert({
+  await client.from("messages").upsert({
     id: msg.id,
     conversation_id: conversationId,
     sender_id: msg.senderId,
@@ -1025,10 +1051,49 @@ export async function apiAppointFreelancer(
   return { ok: true };
 }
 
+export async function apiFetchMessagesAndContacts(): Promise<{
+  conversations?: Conversation[];
+  contacts?: ChatContact[];
+  error?: string;
+}> {
+  const token = await supabaseGetAccessToken();
+  if (!token || typeof window === "undefined") {
+    return { error: "Not authenticated" };
+  }
+  try {
+    const res = await fetch("/api/messages", {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { error: data.error || "Unable to load messages" };
+    }
+    return {
+      conversations: Array.isArray(data.conversations)
+        ? (data.conversations as Conversation[])
+        : [],
+      contacts: Array.isArray(data.contacts)
+        ? (data.contacts as ChatContact[])
+        : [],
+    };
+  } catch (err) {
+    return {
+      error: err instanceof Error ? err.message : "Unable to load messages",
+    };
+  }
+}
+
 export async function apiEnsureConversation(
-  projectId: string,
-  freelancerId?: string
-): Promise<{ conversationId?: string; conversations?: Conversation[]; error?: string }> {
+  projectId?: string,
+  freelancerId?: string,
+  clientId?: string
+): Promise<{
+  conversationId?: string;
+  conversations?: Conversation[];
+  contacts?: ChatContact[];
+  error?: string;
+}> {
   const token = await supabaseGetAccessToken();
   if (!token) return { error: "Not authenticated" };
   const res = await fetch("/api/messages", {
@@ -1041,6 +1106,7 @@ export async function apiEnsureConversation(
       action: "ensure_conversation",
       projectId,
       freelancerId,
+      clientId,
     }),
   });
   const data = await res.json().catch(() => ({}));
@@ -1052,6 +1118,9 @@ export async function apiEnsureConversation(
     conversations: Array.isArray(data.conversations)
       ? (data.conversations as Conversation[])
       : undefined,
+    contacts: Array.isArray(data.contacts)
+      ? (data.contacts as ChatContact[])
+      : undefined,
   };
 }
 
@@ -1059,7 +1128,7 @@ export async function apiSendMessage(
   conversationId: string,
   content: string,
   attachmentName?: string
-): Promise<{ ok: boolean; message?: Conversation["messages"][number]; error?: string }> {
+): Promise<{ ok: boolean; message?: ChatMessage; error?: string }> {
   const token = await supabaseGetAccessToken();
   if (!token) return { ok: false, error: "Not authenticated" };
   const res = await fetch("/api/messages", {
@@ -1079,7 +1148,52 @@ export async function apiSendMessage(
   if (!res.ok) {
     return { ok: false, error: data.error || "Failed to send message" };
   }
-  return { ok: true, message: data.message as Conversation["messages"][number] };
+  return { ok: true, message: data.message as ChatMessage };
+}
+
+export async function apiMarkConversationRead(conversationId: string): Promise<void> {
+  const token = await supabaseGetAccessToken();
+  if (!token) return;
+  await fetch("/api/messages", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      action: "mark_read",
+      conversationId,
+    }),
+  }).catch(() => {});
+}
+
+export async function apiMessageAction(
+  action: "vote_poll" | "react_message" | "pin_message",
+  payload: {
+    conversationId: string;
+    messageId: string;
+    optionId?: string;
+    emoji?: string;
+  }
+): Promise<{ ok: boolean; message?: ChatMessage; error?: string }> {
+  const token = await supabaseGetAccessToken();
+  if (!token) return { ok: false, error: "Not authenticated" };
+  const res = await fetch("/api/messages", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      action,
+      ...payload,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, error: data.error || "Failed to update message" };
+  }
+  return { ok: true, message: data.message as ChatMessage };
 }
 
 export async function apiRespondToAppointment(
