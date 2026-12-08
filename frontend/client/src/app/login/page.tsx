@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   Lock,
   Mail,
+  Sparkles,
   UserRound,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,9 +24,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ThemeSelector } from "@/components/theme/ThemeSelector";
 import { BriefReadyLogo } from "@/components/shared/BriefReadyLogo";
+import { DemoAccessPanel } from "@/components/auth/DemoAccessPanel";
 import { useUnifiedWorkspace } from "@/hooks/useClientStore";
 import { supabaseSignIn, supabaseSignUp } from "@/services/supabaseClient";
 import { useMidnightToast } from "@/components/ui/toast";
+import { resolveDestinationForSession } from "@/lib/demoAccounts";
 import { warmRoutes } from "@/lib/routeWarmup";
 import { UserRole } from "@/types";
 
@@ -53,11 +56,17 @@ type RegisterValues = z.infer<typeof registerSchema>;
 function CommonLoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialMode = searchParams.get("mode") === "register" ? "register" : "login";
+  const modeParam = searchParams.get("mode");
+  const initialMode: "login" | "register" | "demo" =
+    modeParam === "register"
+      ? "register"
+      : modeParam === "demo"
+        ? "demo"
+        : "login";
   const initialRole: UserRole =
     searchParams.get("role") === "freelancer" ? "freelancer" : "client";
 
-  const [authMode, setAuthMode] = useState<"login" | "register">(initialMode);
+  const [authMode, setAuthMode] = useState<"login" | "register" | "demo">(initialMode);
   const [selectedRole, setSelectedRole] = useState<UserRole>(initialRole);
   const [authError, setAuthError] = useState<string | null>(null);
   const [needsConfirmation, setNeedsConfirmation] = useState(false);
@@ -73,6 +82,7 @@ function CommonLoginContent() {
         "/freelancer/dashboard",
         "/freelancer/onboarding",
         "/admin/freelancers",
+        "/demo",
       ],
       { staggerMs: 60, maxConcurrent: 1 }
     );
@@ -96,16 +106,8 @@ function CommonLoginContent() {
       return;
     }
 
-    setAuthenticatedSession(result.session);
-    const dest =
-      result.session.role === "admin"
-        ? "/admin/freelancers"
-        : result.session.role === "freelancer"
-          ? result.session.freelancerStatus === "rejected" ||
-            result.session.freelancerStatus === "suspended"
-            ? "/freelancer/onboarding"
-            : "/freelancer/dashboard"
-          : "/client/dashboard";
+    await setAuthenticatedSession(result.session);
+    const dest = resolveDestinationForSession(result.session);
 
     notify({
       title: `Signed in as ${
@@ -184,13 +186,13 @@ function CommonLoginContent() {
             </p>
           </div>
 
-          {/* Login / Registration Mode Switcher */}
+          {/* Login / Registration / Demo Mode Switcher */}
           <div
             style={{
               borderColor: "var(--br-border)",
               backgroundColor: "var(--br-surface)",
             }}
-            className="grid grid-cols-2 gap-1 rounded-xl border p-1"
+            className="grid grid-cols-3 gap-1 rounded-xl border p-1"
           >
             <button
               type="button"
@@ -222,6 +224,22 @@ function CommonLoginContent() {
             >
               Registration
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode("demo");
+                setAuthError(null);
+                setNeedsConfirmation(false);
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                authMode === "demo"
+                  ? "bg-gradient-to-r from-[var(--br-accent)] to-[var(--br-accent-2)] text-[#080D1A] font-semibold"
+                  : "text-[var(--br-muted)] hover:text-[var(--br-text)]"
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Demo</span>
+            </button>
           </div>
 
           <Card>
@@ -229,14 +247,18 @@ function CommonLoginContent() {
               <CardTitle className="text-base">
                 {authMode === "login"
                   ? "Account Sign In"
-                  : isClient
-                    ? "Create Client Account"
-                    : "Create Developer / Freelancer Account"}
+                  : authMode === "demo"
+                    ? "Live Demo Accounts"
+                    : isClient
+                      ? "Create Client Account"
+                      : "Create Developer / Freelancer Account"}
               </CardTitle>
               <CardDescription>
                 {authMode === "login"
                   ? "Enter your email and password. You will be routed automatically to your Client or Developer workspace."
-                  : "Choose your role and create your account to access your workspace."}
+                  : authMode === "demo"
+                    ? "Launch a preloaded Client or Freelancer account to view existing projects and live dashboard data."
+                    : "Choose your role and create your account to access your workspace."}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
@@ -334,7 +356,35 @@ function CommonLoginContent() {
                       Register a Client or Developer account
                     </button>
                   </p>
+
+                  <DemoAccessPanel variant="compact" />
                 </form>
+              ) : authMode === "demo" ? (
+                <div className="space-y-4">
+                  <DemoAccessPanel
+                    variant="full"
+                    columns={1}
+                    showDemoPageLink={false}
+                  />
+                  <div className="flex items-center justify-between text-xs text-[var(--br-muted)]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthMode("login");
+                        setAuthError(null);
+                      }}
+                      className="font-medium text-[var(--br-accent)] hover:underline"
+                    >
+                      &larr; Back to Email Sign In
+                    </button>
+                    <Link
+                      href="/demo"
+                      className="font-medium text-[var(--br-accent)] hover:underline"
+                    >
+                      Open Standalone Demo Page &rarr;
+                    </Link>
+                  </div>
+                </div>
               ) : needsConfirmation ? (
                 <div className="space-y-3 rounded-xl border border-[#34D399]/35 bg-[#34D399]/[0.08] p-4 text-xs text-[var(--br-text)]">
                   <div className="flex items-center gap-2 font-semibold text-[#34D399]">

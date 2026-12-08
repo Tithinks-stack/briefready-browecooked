@@ -120,7 +120,7 @@ interface ClientStoreContextValue {
 
   enterDemoSession: (role: UserRole) => AuthSession;
   switchDemoPersona: (role: UserRole) => AuthSession | null;
-  setAuthenticatedSession: (session: AuthSession) => void;
+  setAuthenticatedSession: (session: AuthSession) => Promise<void>;
   signOutSession: () => Promise<void>;
 
   loginClient: (email: string, name?: string) => void;
@@ -276,6 +276,16 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
   const applyLocalCacheForUser = useCallback(
     (session: AuthSession) => {
       isApplyingExternalSyncRef.current = true;
+      const switchedUser = authSessionRef.current?.userId !== session.userId;
+      if (switchedUser) {
+        setProjects([]);
+        setFreelancers([]);
+        setScreenshots([]);
+        setAnnotations([]);
+        setConversations([]);
+        setNotifications([]);
+        setActivityFeed([]);
+      }
       if (session.role === "freelancer") {
         setFreelancerProfile((prev) =>
           prev.id === session.userId
@@ -348,8 +358,8 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
             setFreelancers(slice.freelancers);
             setScreenshots(slice.screenshots);
             setAnnotations(slice.annotations);
-            if (slice.notifications.length > 0) setNotifications(slice.notifications);
-            if (slice.activityFeed.length > 0) setActivityFeed(slice.activityFeed);
+            setNotifications(slice.notifications);
+            setActivityFeed(slice.activityFeed);
             setConversations(slice.conversations);
           } finally {
             setTimeout(() => {
@@ -590,9 +600,9 @@ export function ClientStoreProvider({ children }: { children: React.ReactNode })
   const switchDemoPersona = (): AuthSession | null => null;
 
   const setAuthenticatedSession = useCallback(
-    (session: AuthSession) => {
+    async (session: AuthSession) => {
       setAuthSession(session);
-      void hydrateForSession(session);
+      await hydrateForSession(session);
     },
     [hydrateForSession]
   );
